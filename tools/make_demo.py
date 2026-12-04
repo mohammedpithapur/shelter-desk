@@ -31,6 +31,10 @@ def main(households=300, seed=11, out="data/demo.json"):
     m.build_candidates(); m.propagate()
     truth = d["truth"]
     rep = {r["rid"]: r for r in d["reports"]}
+    shel = {x["sid"]: x for x in d["shelter"]}
+    from shelterdesk.gen import HAIR
+    hair_words = [w for v in HAIR.values() for w in v]
+    hair_count = lambda t: sum(1 for part in t.split(", ") if part in hair_words)
     comp = {tuple(sorted(e)) for e in d["companions_shelter"]}
     pairs = []
     for x in d["reports"]:
@@ -45,7 +49,9 @@ def main(households=300, seed=11, out="data/demo.json"):
             if truth[rid] not in sids: continue
             before = sids.index(truth[rid]) + 1
             if before < 2: continue
-            story = (x["age"] >= 60) + (y["age"] <= 10) + (y["name"] is None) + (x["sex"] == "f")
+            sh_y = shel[truth[rid]]
+            story = (2 * bool(x["name"]) + (x_sids[0] == truth[x["rid"]]) + (y["age"] <= 10) + (sh_y["name"] is None)
+                     + (x["age"] >= 60) + (x["sex"] == "f") - 2 * (hair_count(x["description"]) > 1) - 2 * (hair_count(y["description"]) > 1))
             pairs.append((story, before, x["rid"], rid))
     pairs.sort(reverse=True)
     print("candidate pairs", len(pairs))

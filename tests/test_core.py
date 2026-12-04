@@ -90,3 +90,15 @@ def test_break_it_graph_step_is_what_helps():
     m.propagate(w=0.0); off = top1(m.ranking(), d["truth"])
     m.propagate(); on = top1(m.ranking(), d["truth"])
     assert on > off + 0.05, (off, on)
+
+
+def test_descriptions_fit_the_person():
+    d = generate(200, seed=9)
+    for rec in d["reports"] + d["shelter"]:
+        plist = [x.strip() for x in rec["description"].split(",")]
+        parts = set(plist)
+        assert len(parts) == len(plist), rec["description"]
+        if rec["sex"] == "m":
+            assert not parts & {"long skirt", "dark skirt", "ankle-length skirt", "pink dress", "rose frock", "yellow sari", "gold bangles"}, rec["description"]
+        if rec["age"] >= 16:
+            assert not parts & {"holding a toy", "carrying a teddy bear", "small stuffed toy"}, rec["description"]

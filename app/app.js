@@ -1,8 +1,11 @@
 // Shelter Desk browser app. Everything runs in this tab: Relate (WebAssembly), the text embedder,
-// and the same Cypher files the Python benchmark uses (../queries/*.cypher).
+// and the same Cypher files the Python benchmark uses (queries/*.cypher).
 import init, { RelateDb } from "./vendor/relate-wasm/relate.js";
 import { createEmbedder } from "./embedder.js";
 
+// Where the shared files (queries/, shelterdesk/assets/, data/) live, relative to this script.
+// "../" in the repo; a flat build (tools/build_static.py) sets <meta name="data-root" content="./">.
+const ROOT = new URL(document.querySelector('meta[name="data-root"]')?.content || "../", import.meta.url);
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $("status").textContent = t; };
 const STOP = new Set("a an and the of in on with at to is are was were has have had wearing wears about approximately around very his her found near last seen".split(" "));
@@ -34,14 +37,14 @@ async function boot() {
   db = new RelateDb();
   status("Loading the text embedder…");
   emb = await createEmbedder(async (n, kind) => {
-    const r = await fetch(new URL("../shelterdesk/assets/" + n, import.meta.url));
+    const r = await fetch(new URL("shelterdesk/assets/" + n, ROOT));
     return kind === "bin" ? r.arrayBuffer() : r.text();
   });
   for (const n of ["schema", "candidates_named", "candidates_noname", "propagate", "confirm", "taken", "relatives", "explain", "place_lookup"]) {
-    Q[n] = await (await fetch(new URL(`../queries/${n}.cypher`, import.meta.url))).text();
+    Q[n] = await (await fetch(new URL(`queries/${n}.cypher`, ROOT))).text();
   }
   status("Loading synthetic registries…");
-  data = await (await fetch(new URL("../data/demo.json", import.meta.url))).json();
+  data = await (await fetch(new URL("data/demo.json", ROOT))).json();
   extent = data.extent_m;
   data.site_names.forEach((n, i) => (sitesName[i] = n));
   for (const s of Q.schema.split(";")) if (s.trim()) run(s);
@@ -196,7 +199,10 @@ function renderFamily(moved) {
     $("family").innerHTML = `<p class="hint">${current.rid.startsWith("Q") ? "A typed search has no family links yet. Open a family report to see relatives re-rank." : "No relatives reported."}</p>`;
     return;
   }
-  $("family").innerHTML = current.family.map((rid) => {
+  // After a confirmation, show the relatives whose list changed first.
+  const changed = (rid) => { const now = ranking(rid, 5).map((c) => c.sid), was = current.prev[rid] || []; return moved && now.join() !== was.join() ? 0 : 1; };
+  const order = [...current.family].sort((a, b) => changed(a) - changed(b));
+  $("family").innerHTML = order.map((rid) => {
     const r = reportsById.get(rid);
     const list = ranking(rid, 5);
     const prev = (moved && current.prev[rid]) || [];

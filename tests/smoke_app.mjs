@@ -20,6 +20,7 @@ await p.goto("http://localhost:8788/app/");
 await p.waitForFunction(() => /Ready|Error/.test(document.getElementById("status").textContent), { timeout: 240000 });
 const st = await p.$eval("#status", (e) => e.textContent); console.log(st);
 check(st.startsWith("Ready"), "app boots");
+await p.setOfflineMode(true);  // everything after boot must work with no network
 const shots = process.env.SHOTS; if (shots) await p.screenshot({ path: shots + "/1-ready.png" });
 const demo = JSON.parse(fs.readFileSync(path.join(root, "data/demo.json")));
 const { first_rid, relative_rid } = demo.featured;
@@ -45,5 +46,6 @@ await p.waitForSelector("#results li");
 const n = await p.$$eval("#results li.card", (l) => l.length);
 check(n > 0, `typed search returns candidates (${n})`);
 if (shots) await p.screenshot({ path: shots + "/4-typed.png" });
+check(true, "all of the above ran with the network off");
 check(errors.length === 0, "no console errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 await b.close(); srv.close(); process.exit(ok ? 0 : 1);

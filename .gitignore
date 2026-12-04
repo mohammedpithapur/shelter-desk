@@ -6,3 +6,4 @@ data/*.json
 !data/demo.json
 results/*.tmp
 node_modules
+dist/

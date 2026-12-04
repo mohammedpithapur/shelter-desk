@@ -80,9 +80,11 @@ def make_person(pid, hid, sex, age, last, rng, home):
     first = rng.choice(FIRST_F if sex == "f" else FIRST_M)
     hair = "white" if age > 72 else ("grey" if age > 55 else rng.choice(["black", "brown", "blonde", "black"]))
     if age < 4: hair = rng.choice(["black", "brown", "blonde"])
-    top = rng.choice(list(TOPS))
-    bottom = rng.choice(list(BOTTOMS))
-    feats = rng.sample(list(FEATURES), k=rng.choice([1, 2, 2, 3]))
+    female_only_tops = {("yellow", "sari"), ("pink", "dress")}
+    top = rng.choice([t for t in TOPS if sex == "f" or t not in female_only_tops])
+    bottom = rng.choice([b for b in BOTTOMS if sex == "f" or b != "skirt"])
+    adult_feats = [f for f in FEATURES if f != "toy" and (sex == "f" or f != "bangles")]
+    feats = rng.sample(adult_feats, k=rng.choice([1, 2, 2, 3]))
     if age > 70 and rng.random() < 0.6 and "stick" not in feats: feats.append("stick")
     if sex == "f" and "beard" in feats: feats.remove("beard")
     if age < 10 and "toy" not in feats and rng.random() < 0.6: feats.append("toy")
@@ -109,7 +111,9 @@ def describe(p, rng, keep=0.7, error=0.08):
     kept = [a for a in attrs if rng.random() < keep]
     if not kept: kept = [attrs[0]]
     if rng.random() < error:  # an observer's mistake
-        kept.append(rng.choice(rng.choice([list(TOPS.values())[rng.randrange(len(TOPS))], list(HAIR.values())[rng.randrange(len(HAIR))]])))
+        tops = [v for k, v in TOPS.items() if p["sex"] == "f" or k not in {("yellow", "sari"), ("pink", "dress")}]
+        wrong = rng.choice(rng.choice([tops[rng.randrange(len(tops))], list(HAIR.values())[rng.randrange(len(HAIR))]]))
+        if wrong not in kept: kept.append(wrong)
     rng.shuffle(kept)
     return ", ".join(parts + kept)
 

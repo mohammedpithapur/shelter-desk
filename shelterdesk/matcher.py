@@ -22,7 +22,7 @@ def desc_query(text):
 
 def age_tolerance(age):
     """Shelter staff estimate age; allow a wider band for older people."""
-    return max(4, round(0.3 * age))
+    return max(4, int(0.3 * age + 0.5))  # same as JavaScript Math.round
 
 
 def name_query(first, last):

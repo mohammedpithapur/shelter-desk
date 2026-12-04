@@ -1,7 +1,0 @@
-reports 4616, shelter records 3744, matchable reports 3242
-scenario           n |  A top3  B top3  C top3 |  A top1  B top1  C top1
-name known      1894 |   0.831   0.711   0.850 |   0.619   0.597   0.770
-wrong name       186 |   0.124   0.688   0.780 |   0.032   0.538   0.667
-name unknown    1162 |   0.000   0.479   0.596 |   0.000   0.355   0.515
-all             3242 |   0.492   0.626   0.755 |   0.364   0.506   0.673
-seconds: {'A': 4.4, 'B_candidates': 410.9, 'C_propagate': 27.1}
