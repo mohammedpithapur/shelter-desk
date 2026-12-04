@@ -14,12 +14,14 @@ Shelter Desk matches the lists on a laptop with no network and no API key. One C
 
 ## Run it
 
+**Live demo:** https://mohammedpithapur.github.io/shelter-desk/ (static page; everything runs in your browser, nothing is sent anywhere).
+
 **No API key, no account, no network.** Nothing in this project calls a paid or remote service.
 
 **Browser app (nothing to install).** Needs Python 3 only to serve static files:
 
 ```bash
-git clone <this repo> shelter-desk && cd shelter-desk
+git clone https://github.com/mohammedpithapur/shelter-desk && cd shelter-desk
 python3 -m http.server 8000        # or: make demo
 # open http://localhost:8000/app/
 ```
