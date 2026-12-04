@@ -8,7 +8,9 @@ Shelter Desk matches the lists on a laptop with no network and no API key. One C
 
 > Demo data only. Every person, family, shelter and place here is synthetic. Shelter Desk is not affiliated with or endorsed by any aid organisation.
 
-![Confirming Hanna, 6, moves her unnamed baby sister's true record to #1](submission/screenshots/3-confirmed.png)
+![Graph view: confirming Hanna, 6, sends confidence along an arrived-together link and her unnamed baby sister's true record moves from #6 to #1](submission/screenshots/graph/h-confirm-final.png)
+
+*The graph view draws the live query results: the four searches, the fused scores, the relatives' best matches and the arrived-together links that move them.*
 
 ## Run it
 
@@ -25,9 +27,9 @@ python3 -m http.server 8000        # or: make demo
 Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. After the page loads you can switch off the network and it keeps working.
 
 Try it:
-1. **Family reports** tab, type `R663`, open it. Hanna, 6, is the top match at her shelter.
+1. **Family reports** tab, type `R663`, open it. The graph view at the top plays how Relate found her: four searches in one query, the fused score, then her relatives and the records that arrived together with hers. Hanna, 6, is the top match.
 2. Under **Family**, her baby sister (R664, reported as "Ahhnita", registered by the shelter with no name at all) has her true record outside the top 5.
-3. Press **Confirm** on Hanna's match. The baby's true record jumps to #1. Press **Open** on the baby: the top card says why (*arrived with S544, confirmed match for relative Hanna*).
+3. Press **Confirm** on Hanna's match. In the graph, confidence flows along the ARRIVED WITH link and the baby's true record jumps to #1. Press **Open** on the baby: the top card says why (*arrived with S544, confirmed match for relative Hanna*).
 4. **Describe a person** tab: type anything ("elderly man, white beard, walking stick, near the railway station") and press Find. Open **Show the Cypher query** to see the one query that ran.
 5. Tick **Show answer key** to see the synthetic ground truth.
 
@@ -88,6 +90,7 @@ Weak relative candidates give no support, so a person who arrived alone is not p
 | Points, `point.distance`, point index | last-seen place, shelter location |
 | `CALL { … UNION ALL … }` subquery, aggregation | rank fusion in one query |
 | Multi-hop pattern matching | `propagate.cypher`, `explain.cypher` (Report–Report–Shelter–Shelter) |
+| Graph view built from query rows | `app/graphview.js` draws the rows of the candidate, `COMPANION` and `explain` queries; every score and rank on screen is a Relate result |
 | `MERGE`, `SET`, `UNWIND` batch loads | confirm, re-rank, loading |
 
 The same `.cypher` files run in Python and in the browser. The JavaScript embedder reproduces the Python one exactly (`tests/embedder_parity.mjs`, cosine 1.000000).
@@ -128,7 +131,8 @@ The test data is **5 independent seeds × 1,500 households** (about 22,500 famil
 ## Tests
 
 - `tests/test_core.py` (pytest): embedder, generator determinism and realism, sex/age filtering, true match in top 3, confirm takes the record and re-ranks, and a **break-it test**: with the graph step switched off (w = 0) ranking quality must drop. Deliberately breaking the `COMPANION` pattern in `propagate.cypher` makes this test fail (checked).
-- `tests/smoke_app.mjs`: a fresh headless Chrome loads the app, opens R760, confirms the true match, checks the relative's true match moves to #1, runs a typed search, and fails on any console error.
+- `tests/smoke_app.mjs`: a fresh headless Chrome loads the app, then switches the network off, opens the featured family (R663), checks the graph view draws every candidate and reaches the arrived-together step, confirms the true match, checks the relative's true record moves to #1 (in the list and in the graph), runs a typed search, and fails on any console error.
+- `tools/graph_shots.mjs`: screenshots of each graph-view step (used for `submission/screenshots/graph/`).
 - `tests/embedder_parity.mjs`: JavaScript and Python embeddings agree.
 
 ## Limits (honest)
@@ -154,7 +158,7 @@ All people are invented by the generator; names come from a mixed list of common
 ## Layout
 
 ```
-app/            browser app (index.html, app.js, embedder.js, vendor/relate-wasm)
+app/            browser app (index.html, app.js, graphview.js, embedder.js, vendor/relate-wasm)
 queries/        every Cypher query, shared by Python and the browser
 shelterdesk/    generator, embedder, matcher (Python)
 bench/          run.py (one seed), seeds.py (5 seeds + CIs), reviews.py (desk simulation)

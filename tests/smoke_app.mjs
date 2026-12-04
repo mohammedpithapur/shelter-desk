@@ -31,10 +31,20 @@ await p.waitForSelector("#results li.card");
 const relRank = async () => p.evaluate((rid, sid) => { const box = [...document.querySelectorAll("#family .rel")].find((d) => d.querySelector("button[data-open='" + rid + "']")); return [...box.querySelectorAll("li")].findIndex((li) => li.textContent.startsWith(sid)) + 1; }, relative_rid, demo.truth[relative_rid]);
 const before = await relRank(); console.log("relative true match rank before:", before);
 if (shots) await p.screenshot({ path: shots + "/2-results.png" });
+// Graph view: draws the real candidates and, after the animation, the real fused scores.
+await p.waitForFunction(() => !document.getElementById("graph-panel").hidden && document.querySelectorAll("#graph .gv-n").length > 5);
+await new Promise((r) => setTimeout(r, 7500));
+const gv = await p.evaluate(() => ({ text: document.getElementById("graph").textContent, cap: document.getElementById("graph-caption").textContent,
+  cards: [...document.querySelectorAll("#results li.card")].map((c) => c.dataset.sid) }));
+check(gv.cards.every((sid) => gv.text.includes(sid)), "graph view shows every candidate in the result list");
+check(/Arrived together|graph leaves the order/.test(gv.cap), "graph view reaches the arrived-together step");
 const trueSid = demo.truth[first_rid];
 check(await p.$(`button[data-confirm="${trueSid}"]`) !== null, "true match is in the top 5 for the featured report");
 await p.click(`button[data-confirm="${trueSid}"]`);
 await p.waitForSelector("#results li.card.confirmed");
+await new Promise((r) => setTimeout(r, 3500));
+const cap2 = await p.$eval("#graph-caption", (e) => e.textContent);
+check(cap2.includes("re-ranked through the graph") && (await p.$eval("#graph", (e) => e.textContent)).includes(demo.truth[relative_rid]), "graph view shows the relative's true record after confirm");
 const after = await relRank(); console.log("relative true match rank after:", after);
 check(after === 1 && (before === 0 || before > 1), "confirming moves the relative's true match to #1");
 if (shots) await p.screenshot({ path: shots + "/3-confirmed.png" });

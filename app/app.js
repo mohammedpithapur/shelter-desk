@@ -2,6 +2,7 @@
 // and the same Cypher files the Python benchmark uses (queries/*.cypher).
 import init, { RelateDb } from "./vendor/relate-wasm/relate.js";
 import { createEmbedder } from "./embedder.js";
+import { createGraphView } from "./graphview.js";
 
 // Where the shared files (queries/, shelterdesk/assets/, data/) live, relative to this script.
 // "../" in the repo; a flat build (tools/build_static.py) sets <meta name="data-root" content="./">.
@@ -16,6 +17,7 @@ let current = null;          // { rid, report, family: [rid...] }
 let lastSeen = null;         // { x, y, label } for free-text search
 let freeCount = 0;
 let showKey = false;
+let graph = null;          // animated graph view (graphview.js)
 const reportsById = new Map(), shelterById = new Map(), sitesName = [];
 
 function run(q, params) {
@@ -113,6 +115,48 @@ function ranking(rid, top = 5) {
 
 function familyOf(rid) { return run(Q.relatives, { rid })[0].rids; }
 
+// ---------- graph view model: every number comes from a Relate query ----------
+const parseWhy = (why) => (why || []).map((w) => { const [ch, r] = w.split("#"); return [ch, +r]; });
+function supportFor(rid, sid) {
+  // Same rule as propagate.cypher: per relative, the best base score of a candidate that arrived with sid.
+  const best = new Map();
+  for (const e of run(Q.explain, { rid, sid, min_score: MIN_SUPPORT })) {
+    const cur = best.get(e.relative_rid);
+    if (!cur || e.score > cur.score) best.set(e.relative_rid, { via: e.via_sid, rel: e.relative_rid, relName: fullName(reportsById.get(e.relative_rid) || {}), score: e.score });
+  }
+  return [...best.values()];
+}
+function graphModel() {
+  const r = current.report;
+  const cands = ranking(current.rid, 5).map((c) => ({
+    sid: c.sid, label: `${c.sid} · ${fullName(shelterById.get(c.sid))}`, base: c.base, score: c.score, confirmed: c.confirmed,
+    why: parseWhy(c.why), isTrue: showKey && truthOf(current.rid) === c.sid, support: c.confirmed ? [] : supportFor(current.rid, c.sid),
+  }));
+  const relatives = current.family.slice(0, 4).map((rid) => {
+    const rr = reportsById.get(rid);
+    return { rid, label: `${rid} · ${fullName(rr)}`, sub: `${rr.sex === "f" ? "female" : "male"}, ${rr.age}`,
+      cands: ranking(rid, 3).map((c) => ({ sid: c.sid, label: `${c.sid} · ${fullName(shelterById.get(c.sid))}`, base: c.base, score: c.score,
+        confirmed: c.confirmed, isTrue: showKey && truthOf(rid) === c.sid })) };
+  });
+  const m = cands.map((c) => c.sid), rs = [...new Set(relatives.flatMap((x) => x.cands.map((c) => c.sid)))];
+  const pairs = m.length && rs.length ? run(`MATCH (a:Shelter)-[:COMPANION]-(b:Shelter) WHERE a.sid IN $m AND b.sid IN $r
+      RETURN DISTINCT a.sid AS a, b.sid AS b`, { m, r: rs }) : [];
+  const companions = [];
+  for (const p of pairs) for (const x of relatives) if (x.cands.some((c) => c.sid === p.b)) companions.push([p.a, x.rid, p.b]);
+  return {
+    report: { label: `${r.rid} · ${fullName(r)}`, sub: `${r.sex === "f" ? "female" : "male"}, about ${r.age}`, sub2: r.near ? `last seen near ${r.near}` : "", named: !!r.name },
+    cands, relatives, companions, w: W, minSupport: MIN_SUPPORT,
+  };
+}
+function showGraph(mode, extra) {
+  $("graph-panel").hidden = false;
+  if (!graph) graph = createGraphView($("graph"), $("graph-caption"));
+  const model = graphModel();
+  if (mode === "confirm") graph.playConfirm(model, extra.sid, extra.prevRanks);
+  else if (mode === "static") graph.showStatic(model);
+  else graph.playSearch(model);
+}
+
 // ---------- UI ----------
 function renderReportList(filter) {
   const f = filter.trim().toLowerCase();
@@ -129,6 +173,7 @@ function openReport(rid) {
   renderResults();
   renderFamily();
   drawMap();
+  showGraph("search");
 }
 
 function freeSearch(ev) {
@@ -154,6 +199,7 @@ function freeSearch(ev) {
   renderResults();
   renderFamily();
   drawMap();
+  showGraph("search");
 }
 
 function showQuery(res) {
@@ -164,7 +210,7 @@ function showQuery(res) {
 
 function whyChips(c) {
   const chips = (c.why || []).map((w) => { const [ch, rk] = w.split("#"); return `<span class="chip">${ch} #${rk}</span>`; });
-  const ev = run(Q.explain, { rid: current.rid, sid: c.sid, min_score: 0.5 });
+  const ev = run(Q.explain, { rid: current.rid, sid: c.sid, min_score: MIN_SUPPORT });
   for (const e of ev.slice(0, 2)) {
     const rel = reportsById.get(e.relative_rid);
     chips.push(`<span class="chip graph">arrived with ${e.via_sid}, ${e.confirmed ? "confirmed" : "likely"} match for relative ${esc(rel?.name || e.relative_rid)}</span>`);
@@ -221,6 +267,7 @@ function renderFamily(moved) {
 
 function confirm(sid) {
   const rid = current.rid;
+  const prevRanks = Object.fromEntries(current.family.map((x) => [x, ranking(x, 10).map((c) => c.sid)]));
   current.prev = Object.fromEntries(current.family.map((x) => [x, ranking(x, 5).map((c) => c.sid)]));
   run(Q.confirm, { rid, sid, confirmed_score: CONFIRMED_SCORE });
   run(Q.taken, { rid, sid });
@@ -228,6 +275,7 @@ function confirm(sid) {
   renderResults();
   renderFamily(true);
   drawMap();
+  showGraph("confirm", { sid, prevRanks });
   status(`Confirmed ${rid} = ${sid}. Relatives re-ranked through the graph.`);
 }
 
@@ -266,7 +314,9 @@ function wire() {
   const key = document.createElement("label");
   key.innerHTML = `<input type="checkbox" id="key" style="width:auto"> Show answer key (synthetic data only)`;
   $("results-panel").appendChild(key);
-  $("key").addEventListener("change", (e) => { showKey = e.target.checked; if (current) { renderResults(); renderFamily(); } });
+  $("key").addEventListener("change", (e) => { showKey = e.target.checked; if (current) { renderResults(); renderFamily(); showGraph("static"); } });
+  $("graph-replay").addEventListener("click", () => graph && graph.replay());
+  $("graph-hide").addEventListener("click", () => { const b = $("graph-body"); b.hidden = !b.hidden; $("graph-hide").textContent = b.hidden ? "Show" : "Hide"; });
 }
 
 function guessSexAge() {

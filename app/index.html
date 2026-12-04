@@ -17,6 +17,18 @@
 </header>
 <p class="banner">Demo with invented data only: every person, family and place here is synthetic. Not affiliated with or endorsed by any aid organisation.</p>
 
+<section class="panel graph-panel" id="graph-panel" aria-labelledby="graph-h" hidden>
+  <div class="graph-head">
+    <h2 id="graph-h">How Relate found this person</h2>
+    <div class="graph-actions"><button id="graph-replay" type="button">Replay</button><button id="graph-hide" type="button">Hide</button></div>
+  </div>
+  <div id="graph-body">
+    <p id="graph-caption" class="graph-caption" aria-live="polite"></p>
+    <svg id="graph" viewBox="0 0 1000 320" role="img" aria-label="Graph of the report, the four searches, the shelter records they found, the relatives and their best matches, and the arrived-together links between them"></svg>
+    <p class="hint graph-legend"><span class="lg lg-ch"></span> search ranked it · <span class="lg lg-cp"></span> arrived together (counts when the relative's match has base score ≥ 0.8) · bar = score (2.0 = confirmed). Drawn from the live query results.</p>
+  </div>
+</section>
+
 <main>
   <section class="panel" id="search-panel" aria-labelledby="search-h">
     <h2 id="search-h">Who are you looking for?</h2>

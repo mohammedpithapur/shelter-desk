@@ -46,3 +46,36 @@ pre { white-space: pre-wrap; font-size: 12px; background: #f3f4f6; padding: 8px;
 .family ol { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .family li.truthless { color: var(--muted); }
 footer { padding: 0 20px 20px; color: var(--muted); font-size: 13px; }
+
+/* graph view */
+.graph-panel { margin: 0 20px 14px; }
+.graph-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.graph-head h2 { margin: 0; }
+.graph-actions { display: flex; gap: 6px; }
+.graph-caption { min-height: 3.2em; margin: 6px 0 4px; font-size: 14px; }
+#graph { width: 100%; height: auto; display: block; background: linear-gradient(#fbfcfb, #f4f7f5); border: 1px solid var(--line); border-radius: 8px; }
+#graph .gv-col { font-size: 11px; fill: var(--muted); font-weight: 600; }
+#graph .gv-t { font-size: 12px; fill: var(--ink); font-weight: 600; }
+#graph .gv-s { font-size: 10.5px; fill: var(--muted); }
+#graph .gv-score { font-size: 13px; font-weight: 700; fill: var(--ink); }
+#graph .gv-rank { font-size: 12px; font-weight: 700; fill: var(--muted); }
+#graph .gv-move { font-size: 10.5px; font-weight: 700; }
+#graph .gv-move.up { fill: var(--up); } #graph .gv-move.down { fill: var(--down); }
+#graph .gv-chip { fill: #fff7e6; stroke: #d97706; stroke-width: 1; }
+#graph .gv-elabel { font-size: 9px; fill: #8a6d1a; font-weight: 700; letter-spacing: .02em; }
+#graph .gv-rep { fill: #fff; stroke: #8b96a1; stroke-width: 1.2; }
+#graph .gv-rep.gv-main { fill: #fff5f5; stroke: #b91c1c; stroke-width: 1.6; }
+#graph .gv-cand { fill: #fff; stroke: #aab3bc; stroke-width: 1.1; }
+#graph .gv-cand.gv-conf { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+#graph .gv-bar { fill: #f59e0b; } #graph .gv-bar.gv-conf { fill: var(--accent); }
+#graph .gv-key { fill: none; stroke: #7c3aed; stroke-width: 2; stroke-dasharray: 4 3; }
+#graph .gv-e { fill: none; stroke: #9aa5b1; }
+#graph .gv-query { stroke: #b91c1c; stroke-width: 1.6; }
+#graph .gv-channel { stroke: #4b8fbf; }
+#graph .gv-candidate { stroke: #9aa5b1; stroke-width: 1.2; }
+#graph .gv-companion { stroke: #d6a23a; }
+#graph .gv-companion.gv-hot { stroke: #d97706; }
+#graph .gv-relative { stroke: #b4bcc4; stroke-width: 1; stroke-dasharray: 4 4; }
+.graph-legend .lg { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; }
+.lg-ch { border-color: #4b8fbf; } .lg-cp { border-color: #d97706; } .lg-rel { border-top-style: dashed !important; border-color: #8b96a1; }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
