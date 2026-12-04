@@ -5,10 +5,10 @@ Voice: calm, plain. On-screen captions in brackets. Times are cumulative.
 
 ---
 
-**0:00–0:15 — Hook (screen: the app, R760 already open, baby's list visible)**
-> "This baby has no name. The shelter registered him as 'boy about 2'. Watch what happens when I confirm his sister."
-*(click Confirm on Ahhisha's match — the baby's true match jumps from #2 to #1 with a green ▲)*
-> "His true match just moved to number one — because they arrived together. That's the graph."
+**0:00–0:15 — Hook (screen: the app, R663 already open, baby's list visible)**
+> "This little girl has no name at the shelter. They registered her as 'baby about 3'. Watch what happens when I confirm her big sister."
+*(click Confirm on Hanna's match — the baby's true record jumps into the list at #1 with a green ▲)*
+> "Her real record just moved to number one, because the two sisters arrived together. That's the graph."
 [caption: Offline. No API key. Synthetic data.]
 
 **0:15–0:35 — The problem**

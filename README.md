@@ -8,9 +8,11 @@ Shelter Desk matches the lists on a laptop with no network and no API key. One C
 
 > Demo data only. Every person, family, shelter and place here is synthetic. Shelter Desk is not affiliated with or endorsed by any aid organisation.
 
-![Confirming the 5-year-old moves her unnamed baby brother's true match from #2 to #1](submission/screenshots/3-confirmed.png)
+![Confirming Hanna, 6, moves her unnamed baby sister's true record to #1](submission/screenshots/3-confirmed.png)
 
 ## Run it
+
+**No API key, no account, no network.** Nothing in this project calls a paid or remote service.
 
 **Browser app (nothing to install).** Needs Python 3 only to serve static files:
 
@@ -23,10 +25,10 @@ python3 -m http.server 8000        # or: make demo
 Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. After the page loads you can switch off the network and it keeps working.
 
 Try it:
-1. **Family reports** tab, type `R760`, open it. Ahhisha, 5, is the top match at Shelter J, although the shelter never learned her name.
-2. Look at the baby brother (R761, no first name) under **Family**: his true match is #2.
-3. Press **Confirm** on Ahhisha's match. The baby's true match moves to #1, and the card says why: *arrived with S605, confirmed match for relative Ahhisha*.
-4. **Describe a person** tab: type anything ("elderly man, white beard, walking stick, near the railway station") and search. Open **Show the Cypher query** to see the one query that ran.
+1. **Family reports** tab, type `R663`, open it. Hanna, 6, is the top match at her shelter.
+2. Under **Family**, her baby sister (R664, reported as "Ahhnita", registered by the shelter with no name at all) has her true record outside the top 5.
+3. Press **Confirm** on Hanna's match. The baby's true record jumps to #1. Press **Open** on the baby: the top card says why (*arrived with S544, confirmed match for relative Hanna*).
+4. **Describe a person** tab: type anything ("elderly man, white beard, walking stick, near the railway station") and press Find. Open **Show the Cypher query** to see the one query that ran.
 5. Tick **Show answer key** to see the synthetic ground truth.
 
 **Benchmark and tests (Python 3.10+):**
@@ -116,7 +118,8 @@ All people are invented by the generator; names come from a mixed list of common
 
 ## Disclosure
 
-- Built for the Relate by Neo4j Hackathon, during the submission period, by Mohammed Pithapur, with AI assistance (Claude Code) for code and writing.
+- Built for the Relate by Neo4j Hackathon. All code, data generation and assets in this repo were made during the submission period (work started in December 2026, after submissions opened on 11 Nov 2026 Pacific); no earlier project was reused.
+- Built by Mohammed Pithapur, with significant AI assistance (Claude Code) for code and writing.
 - Relate (`relate-db`, `@relate/relate-wasm`) — Apache-2.0, by Neo4j. Vendored unmodified.
 - WordLlama embedding table — MIT, © 2024 Lee Miller; extracted from the `wordllama` wheel by `tools/build_embedder_assets.py`.
 - RapidFuzz — MIT (baseline only).
