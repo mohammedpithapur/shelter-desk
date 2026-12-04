@@ -3,7 +3,7 @@
     python bench/run.py            # full test set (seed 7, 1500 households)
     python bench/run.py --quick    # small set for a smoke test
 
-Parameters (propagation weight 0.25, 2 rounds) were chosen on a separate tuning set
+Parameters (propagation weight 0.25, support threshold 0.8, 1 round) were chosen on a separate tuning set
 (seed 1, data/tune.json) and never on the test set.
 """
 import json, os, sys, time, argparse
@@ -60,7 +60,7 @@ t_a = time.time() - t0
 m = Matcher(d)
 t0 = time.time(); m.build_candidates(); t_b = time.time() - t0
 rank_b = m.ranking()
-t0 = time.time(); m.propagate(w=0.25, rounds=2); t_c = time.time() - t0
+t0 = time.time(); m.propagate(); t_c = time.time() - t0
 rank_c = m.ranking()
 
 res = {"households": n, "seed": a.seed, "reports": len(rep), "shelter_records": len(sh), "matchable_reports": len(truth),
@@ -68,6 +68,9 @@ res = {"households": n, "seed": a.seed, "reports": len(rep), "shelter_records": 
        "seconds": {"A": round(t_a, 1), "B_candidates": round(t_b, 1), "C_propagate": round(t_c, 1)}}
 os.makedirs(os.path.dirname(a.out), exist_ok=True)
 json.dump(res, open(a.out, "w"), indent=1)
+pos = lambda rank, rid: (rank.get(rid, []).index(truth[rid]) + 1) if truth[rid] in rank.get(rid, []) else None
+json.dump({rid: {"scenario": scenario(rid), "A": pos(rank_a, rid), "B": pos(rank_b, rid), "C": pos(rank_c, rid)} for rid in truth},
+          open(a.out.replace(".json", ".ranks.json"), "w"))
 print(f"reports {len(rep)}, shelter records {len(sh)}, matchable reports {len(truth)}")
 print(f"{'scenario':14s} {'n':>5s} | {'A top3':>7s} {'B top3':>7s} {'C top3':>7s} | {'A top1':>7s} {'B top1':>7s} {'C top1':>7s}")
 for k in ("name known", "wrong name", "name unknown", "all"):

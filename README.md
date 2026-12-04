@@ -1,0 +1,138 @@
+# Shelter Desk
+
+**Find a missing person from a description, a place and their relatives — offline, in one Relate query.**
+
+After a flood or an earthquake, two lists grow at the same time. Families report who is missing ("my daughter Anita, 29, glasses, orange vest, last seen near the bus depot"). Shelter staff register who arrived ("woman about 30, spectacles, orange jacket, no ID, came in with a baby"). The names are misspelled, missing or wrong, ages are guesses, and the internet is down. Matching the two lists by name alone misses most of the people who most need it.
+
+Shelter Desk matches the lists on a laptop with no network and no API key. One Cypher query fuses four kinds of evidence — **meaning** (vector search over descriptions), **words** (full-text), **spelling** (fuzzy name search) and **place** (distance from the last-seen point). Then the **graph** does what a list can't: people who arrived at a shelter together, and relatives reported by the same family, support each other. When a desk worker confirms one match, the relatives' candidates re-rank instantly.
+
+> Demo data only. Every person, family, shelter and place here is synthetic. Shelter Desk is not affiliated with or endorsed by any aid organisation.
+
+![Confirming the 5-year-old moves her unnamed baby brother's true match from #2 to #1](submission/screenshots/3-confirmed.png)
+
+## Run it
+
+**Browser app (nothing to install).** Needs Python 3 only to serve static files:
+
+```bash
+git clone <this repo> shelter-desk && cd shelter-desk
+python3 -m http.server 8000        # or: make demo
+# open http://localhost:8000/app/
+```
+
+Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. After the page loads you can switch off the network and it keeps working.
+
+Try it:
+1. **Family reports** tab, type `R760`, open it. Ahhisha, 5, is the top match at Shelter J, although the shelter never learned her name.
+2. Look at the baby brother (R761, no first name) under **Family**: his true match is #2.
+3. Press **Confirm** on Ahhisha's match. The baby's true match moves to #1, and the card says why: *arrived with S605, confirmed match for relative Ahhisha*.
+4. **Describe a person** tab: type anything ("elderly man, white beard, walking stick, near the railway station") and search. Open **Show the Cypher query** to see the one query that ran.
+5. Tick **Show answer key** to see the synthetic ground truth.
+
+**Benchmark and tests (Python 3.10+):**
+
+```bash
+make test          # core-path tests, ~30 s
+make bench-quick   # small benchmark, ~1 min
+make bench         # full benchmark: 5 test seeds x 1,500 households, ~40 min
+make reviews       # desk-worker review simulation
+make test-app      # headless-browser test of the app (needs Chrome; run `npm install` first)
+```
+
+Pinned versions: `relate-db==1.5.0` (Python), `@relate/relate-wasm@1.5.0` (vendored, unmodified, in `app/vendor/relate-wasm`), `rapidfuzz==3.14.7`, `numpy==2.5.5`.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Inputs
+    R[Family report<br/>name? description, age, sex,<br/>last-seen point, relatives]
+    S[Shelter register<br/>name? description, staff age estimate,<br/>site, arrived-with group]
+  end
+  subgraph Relate["Relate (embedded: Python or WebAssembly in the browser)"]
+    direction TB
+    Q1["Stage 1 — one Cypher query<br/>VECTOR INDEX (meaning)<br/>FULLTEXT (words)<br/>FULLTEXT fuzzy ~ (spelling)<br/>point.distance (place)<br/>filtered by sex + age band,<br/>fused by reciprocal rank"]
+    G[(Graph<br/>Report -RELATIVE- Report<br/>Shelter -COMPANION- Shelter<br/>Report -CANDIDATE- Shelter)]
+    Q2["Stage 2 — graph re-rank<br/>support = strong candidates of relatives<br/>who arrived with this person"]
+    C["Confirm<br/>record taken, relatives re-ranked"]
+    Q1 --> G --> Q2 --> G
+    C --> G
+  end
+  R --> Q1
+  S --> G
+  G --> UI[Ranked matches with reasons:<br/>meaning #2 · place #1 ·<br/>arrived with S605, confirmed for relative]
+```
+
+**Stage 1 — candidates (`queries/candidates_named.cypher`).** For each report, four `SEARCH`/`MATCH` branches inside one `CALL { … UNION ALL … }` each return a ranked list. They are fused with reciprocal rank fusion, keeping the per-channel ranks as the reason shown on screen ("meaning #2, place #1"). Sex is a filter inside the vector index (`WITH [s.sex]`); age uses a tolerance band because shelter staff estimate it. Each candidate becomes a `CANDIDATE` edge with a base score.
+
+**Stage 2 — the graph (`queries/propagate.cypher`).** A candidate gets support when a relative of the report has a strong candidate (score ≥ 0.8) who arrived at the shelter together with it:
+
+```
+score(r → s) = base(r → s) + 0.25 × Σ over relatives r2 of  max score(r2 → s2),  s2 –COMPANION– s,  if ≥ 0.8
+```
+
+Weak relative candidates give no support, so a person who arrived alone is not pushed down by noise. The weight, threshold and number of rounds were chosen on a separate tuning seed (seed 1) and never on the test seeds.
+
+**Confirm (`queries/confirm.cypher`, `taken.cypher`).** A confirmed match scores 2.0, the report's other candidates drop out, the shelter record is removed from every other report's list, and only the relatives are re-ranked — a few milliseconds in the browser.
+
+### Relate features used
+
+| Feature | Where |
+|---|---|
+| Embedded Python (`relate.Connection(":memory:")`) | `shelterdesk/matcher.py`, benchmark, tests |
+| WebAssembly in the browser (`@relate/relate-wasm`) | `app/app.js` — the whole app, offline |
+| Vector index with a filter property (`WITH [s.sex]`) and `SEARCH … VECTOR INDEX … WHERE` | `queries/schema.cypher`, `candidates_*.cypher` |
+| Full-text index, including fuzzy terms (`anita~`) | names and descriptions |
+| Points, `point.distance`, point index | last-seen place, shelter location |
+| `CALL { … UNION ALL … }` subquery, aggregation | rank fusion in one query |
+| Multi-hop pattern matching | `propagate.cypher`, `explain.cypher` (Report–Report–Shelter–Shelter) |
+| `MERGE`, `SET`, `UNWIND` batch loads | confirm, re-rank, loading |
+
+The same `.cypher` files run in Python and in the browser. The JavaScript embedder reproduces the Python one exactly (`tests/embedder_parity.mjs`, cosine 1.000000).
+
+**Offline embeddings.** Descriptions are embedded with the static WordLlama `l2_supercat` 256-d token table (MIT), quantised to int8 per row (8 MB) with a small BPE tokenizer written for this project, so no model download or GPU is needed. It is a bag-of-tokens model: fast and private, but weaker than a transformer.
+
+## Does the graph help? Measured, with a baseline
+
+BENCHMARK_SECTION
+
+## Tests
+
+- `tests/test_core.py` (pytest): embedder, generator determinism and realism, sex/age filtering, true match in top 3, confirm takes the record and re-ranks, and a **break-it test**: with the graph step switched off (w = 0) ranking quality must drop. Deliberately breaking the `COMPANION` pattern in `propagate.cypher` makes this test fail (checked).
+- `tests/smoke_app.mjs`: a fresh headless Chrome loads the app, opens R760, confirms the true match, checks the relative's true match moves to #1, runs a typed search, and fails on any console error.
+- `tests/embedder_parity.mjs`: JavaScript and Python embeddings agree.
+
+## Limits (honest)
+
+- **Synthetic data.** Results are on generated registries (`shelterdesk/gen.py`) with realistic noise — misspelled, wrong and missing names, staff age estimates, paraphrased descriptions, families split across shelters — but they are not real records, and real data will be messier.
+- When the name is known and spelled right, a plain fuzzy name search is already strong; Shelter Desk's gain is mostly when the name is wrong or unknown, and in top-1 through the graph.
+- The map is a fictional 20 km grid (Relate supports points and distances, not polygons).
+- The embedder is a static token model, not a transformer.
+- This is a demonstration, not a deployed tool. Real use would need consent, data protection and review by people who run family tracing.
+
+## Data and safety
+
+All people are invented by the generator; names come from a mixed list of common first names. No real person, organisation or event is represented. Nothing leaves the machine: no network calls, no telemetry, no keys.
+
+## Disclosure
+
+- Built for the Relate by Neo4j Hackathon, during the submission period, by Mohammed Pithapur, with AI assistance (Claude Code) for code and writing.
+- Relate (`relate-db`, `@relate/relate-wasm`) — Apache-2.0, by Neo4j. Vendored unmodified.
+- WordLlama embedding table — MIT, © 2024 Lee Miller; extracted from the `wordllama` wheel by `tools/build_embedder_assets.py`.
+- RapidFuzz — MIT (baseline only).
+
+## Layout
+
+```
+app/            browser app (index.html, app.js, embedder.js, vendor/relate-wasm)
+queries/        every Cypher query, shared by Python and the browser
+shelterdesk/    generator, embedder, matcher (Python)
+bench/          run.py (one seed), seeds.py (5 seeds + CIs), reviews.py (desk simulation)
+tests/          pytest core tests, headless app test, embedder parity
+data/demo.json  the demo's synthetic registries
+results/        benchmark outputs
+```
+
+## Licence
+
+Apache-2.0 (see `LICENSE`).

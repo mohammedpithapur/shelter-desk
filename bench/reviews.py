@@ -25,7 +25,7 @@ for r in d["reports"]: fam.setdefault(r["household"], []).append(r["rid"])
 def simulate(graph):
     m = Matcher(d)
     m.build_candidates()
-    if graph: m.propagate(w=0.25, rounds=2)
+    if graph: m.propagate()
     reviews = resolved = counted = 0
     for hid in sorted(fam):
         todo = list(fam[hid])

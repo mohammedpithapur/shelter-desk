@@ -1,0 +1,14 @@
+{
+  "name": "shelter-desk",
+  "private": true,
+  "description": "Offline missing-person matching on Relate. Browser tests only; the app itself has no build step.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test:app": "node tests/smoke_app.mjs",
+    "test:parity": "node tests/embedder_parity.mjs .venv/bin/python"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.0.0"
+  }
+}

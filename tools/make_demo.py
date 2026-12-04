@@ -28,7 +28,7 @@ def main(households=300, seed=11, out="data/demo.json"):
     # Pick the featured family: an elderly person and an unnamed young child, both found, who arrived together,
     # where confirming the elder moves the child's true record up the list.
     m = Matcher(d)
-    m.build_candidates(); m.propagate(w=0.25, rounds=2)
+    m.build_candidates(); m.propagate()
     truth = d["truth"]
     rep = {r["rid"]: r for r in d["reports"]}
     comp = {tuple(sorted(e)) for e in d["companions_shelter"]}
@@ -50,7 +50,7 @@ def main(households=300, seed=11, out="data/demo.json"):
     pairs.sort(reverse=True)
     print("candidate pairs", len(pairs))
     for story, before, xr, yr in pairs[:12]:
-        m2 = Matcher(d); m2.build_candidates(); m2.propagate(w=0.25, rounds=2)
+        m2 = Matcher(d); m2.build_candidates(); m2.propagate()
         m2.confirm(xr, truth[xr], rerank=True)
         sids, _ = m2.ranking_for(yr, 10)
         after = sids.index(truth[yr]) + 1 if truth[yr] in sids else None

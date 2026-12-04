@@ -6,7 +6,7 @@ import { createEmbedder } from "./embedder.js";
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $("status").textContent = t; };
 const STOP = new Set("a an and the of in on with at to is are was were has have had wearing wears about approximately around very his her found near last seen".split(" "));
-const W = 0.25, ROUNDS = 2, CONFIRMED_SCORE = 2.0;
+const W = 0.25, ROUNDS = 1, MIN_SUPPORT = 0.8, CONFIRMED_SCORE = 2.0;
 
 let db, emb, data, Q = {}, extent = 20000;
 let current = null;          // { rid, report, family: [rid...] }
@@ -24,6 +24,7 @@ const tokens = (t) => ((t || "").toLowerCase().match(/[a-z0-9]+/g) || []).filter
 const descQuery = (t) => tokens(t).join(" ") || "unknown";
 const nameQuery = (first, last) => tokens([first, last].filter(Boolean).join(" ")).filter((t) => t.length > 2).map((t) => t + "~").join(" ");
 const ageTolerance = (age) => Math.max(4, Math.round(0.3 * age));
+const fullName = (p) => p.name ? `${p.name} ${p.last || ""}`.trim() : p.last ? `(first name unknown) ${p.last}` : "Name unknown";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function boot() {
@@ -95,7 +96,7 @@ function rerank(rids) {
   if (!rids.length) return;
   run("MATCH (r:Report)-[c:CANDIDATE]->() WHERE r.rid IN $rids AND coalesce(c.confirmed, false) = false AND c.base > 0 SET c.score = c.base", { rids });
   for (let i = 0; i < ROUNDS; i++) {
-    run(Q.propagate, { w: W, rids });
+    run(Q.propagate, { w: W, rids, min: MIN_SUPPORT });
     run("MATCH (r:Report)-[c:CANDIDATE]->() WHERE r.rid IN $rids AND coalesce(c.confirmed, false) = false AND c.base > 0 SET c.score = c.next", { rids });
   }
 }
@@ -113,7 +114,7 @@ function familyOf(rid) { return run(Q.relatives, { rid })[0].rids; }
 function renderReportList(filter) {
   const f = filter.trim().toLowerCase();
   const items = data.reports.filter((r) => !f || r.rid.toLowerCase() === f || (r.name || "").toLowerCase().includes(f) || r.description.toLowerCase().includes(f)).slice(0, 80);
-  $("report-list").innerHTML = items.map((r) => `<li><button data-rid="${r.rid}"><span class="rid">${r.rid}</span> ${esc(r.name || "name unknown")} ${esc(r.last || "")}, ${r.sex === "f" ? "female" : "male"}, ${r.age}<br><span class="hint">${esc(r.description)}${r.near ? " · last seen near " + esc(r.near) : ""}</span></button></li>`).join("");
+  $("report-list").innerHTML = items.map((r) => `<li><button data-rid="${r.rid}"><span class="rid">${r.rid}</span> ${esc(fullName(r))}, ${r.sex === "f" ? "female" : "male"}, ${r.age}<br><span class="hint">${esc(r.description)}${r.near ? " · last seen near " + esc(r.near) : ""}</span></button></li>`).join("");
 }
 
 function openReport(rid) {
@@ -172,7 +173,7 @@ function truthOf(rid) { return data.truth[rid]; }
 
 function renderResults() {
   const r = current.report;
-  $("query-summary").innerHTML = `${esc(r.rid)}: ${esc(r.name || "name unknown")} ${esc(r.last || "")}, ${r.sex === "f" ? "female" : "male"}, about ${r.age} · <em>${esc(r.description)}</em>`;
+  $("query-summary").innerHTML = `${esc(r.rid)}: ${esc(fullName(r))}, ${r.sex === "f" ? "female" : "male"}, about ${r.age} · <em>${esc(r.description)}</em>`;
   const list = ranking(current.rid, 5);
   if (!list.length) { $("results").innerHTML = `<li class="hint">No candidates. Try a different description or place.</li>`; return; }
   $("results").innerHTML = list.map((c, i) => {
@@ -180,7 +181,7 @@ function renderResults() {
     const isTrue = showKey && truthOf(current.rid) === c.sid;
     return `<li class="card ${c.confirmed ? "confirmed" : ""}" data-sid="${c.sid}">
       <span class="rank">#${i + 1}</span>
-      <h3>${esc(s.name ? s.name + " " + (s.last || "") : "Name unknown")} <span class="meta">· ${c.sid}</span></h3>
+      <h3>${esc(fullName(s))} <span class="meta">· ${c.sid}</span></h3>
       <div class="meta">${s.sex === "f" ? "female" : "male"}, staff estimate ${s.age} · ${esc(sitesName[s.site] || "shelter " + s.site)} · found ${(c.metres / 1000).toFixed(1)} km from last-seen point</div>
       <div class="desc">${esc(s.description)}</div>
       <div class="chips">${whyChips(c)}</div>
@@ -199,14 +200,14 @@ function renderFamily(moved) {
     const r = reportsById.get(rid);
     const list = ranking(rid, 5);
     const prev = (moved && current.prev[rid]) || [];
-    return `<div class="rel"><h3>${esc(r.name || "Name unknown")} ${esc(r.last || "")} <span class="hint">${rid}, ${r.sex === "f" ? "female" : "male"}, ${r.age}</span></h3>
+    return `<div class="rel"><h3>${esc(fullName(r))} <span class="hint">${rid}, ${r.sex === "f" ? "female" : "male"}, ${r.age}</span></h3>
       <div class="hint">${esc(r.description)}</div>
       <ol>${list.map((c, i) => {
         const s = shelterById.get(c.sid);
         const was = prev.indexOf(c.sid);
         const mv = moved && was >= 0 && was !== i ? `<span class="move ${was > i ? "up" : "down"}">${was > i ? "▲" : "▼"} was #${was + 1}</span>` : moved && was < 0 ? `<span class="move up">▲ new</span>` : "";
         const key = showKey && truthOf(rid) === c.sid ? " · <strong>answer key</strong>" : "";
-        return `<li>${c.sid} ${esc(s.name || "name unknown")} · ${esc(sitesName[s.site] || "")} ${c.confirmed ? "· <strong>confirmed</strong>" : ""} ${mv}${key}</li>`;
+        return `<li>${c.sid} ${esc(fullName(s))} · ${esc(sitesName[s.site] || "")} ${c.confirmed ? "· <strong>confirmed</strong>" : ""} ${mv}${key}</li>`;
       }).join("")}</ol>
       <button data-open="${rid}">Open</button></div>`;
   }).join("");

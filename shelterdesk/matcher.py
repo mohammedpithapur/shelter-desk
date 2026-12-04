@@ -87,12 +87,12 @@ class Matcher:
                         CREATE (r)-[:CANDIDATE {base: b.base, score: b.base, next: b.base, expanded: false}]->(s)""", {"b": batch[i:i + 2000]})
         return len(batch)
 
-    def propagate(self, w=0.25, rounds=2, rids=None, expand=False, min_score=0.9):
+    def propagate(self, w=0.25, rounds=1, rids=None, expand=False, min_score=0.9, min_support=0.8):
         if expand:
             self.run(read_q("expand.cypher"), {"min_score": min_score})
         self.run("MATCH (r:Report)-[c:CANDIDATE]->() WHERE size($rids) = 0 OR r.rid IN $rids SET c.score = c.base", {"rids": rids or []})
         for _ in range(rounds):
-            self.run(read_q("propagate.cypher"), {"w": w, "rids": rids or []})
+            self.run(read_q("propagate.cypher"), {"w": w, "rids": rids or [], "min": min_support})
             self.run("MATCH (r:Report)-[c:CANDIDATE]->() WHERE size($rids) = 0 OR r.rid IN $rids SET c.score = c.next", {"rids": rids or []})
 
     def ranking(self):
@@ -108,7 +108,7 @@ class Matcher:
     def relatives(self, rid):
         return self.run(read_q("relatives.cypher"), {"rid": rid})[0]["rids"]
 
-    def confirm(self, rid, sid, rerank=True, w=0.25, rounds=2, confirmed_score=2.0):
+    def confirm(self, rid, sid, rerank=True, w=0.25, rounds=1, confirmed_score=2.0, min_support=0.8):
         """Record a confirmed match; mark the shelter record as taken; optionally re-rank the relatives."""
         self.run(read_q("confirm.cypher"), {"rid": rid, "sid": sid, "confirmed_score": confirmed_score})
         self.run(read_q("taken.cypher"), {"rid": rid, "sid": sid})
@@ -116,5 +116,5 @@ class Matcher:
             rel = self.relatives(rid)
             if rel:
                 for _ in range(rounds):
-                    self.run(read_q("propagate.cypher"), {"w": w, "rids": rel})
+                    self.run(read_q("propagate.cypher"), {"w": w, "rids": rel, "min": min_support})
                     self.run("MATCH (r:Report)-[c:CANDIDATE]->() WHERE r.rid IN $rids AND coalesce(c.confirmed, false) = false AND c.base > 0 SET c.score = c.next", {"rids": rel})

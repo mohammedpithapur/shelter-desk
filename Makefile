@@ -1,0 +1,31 @@
+# Shelter Desk. Every target runs offline after setup.
+PY ?= python3
+VENV = .venv
+VPY = $(VENV)/bin/python
+
+.PHONY: demo setup test test-app bench bench-quick reviews data
+
+demo:            ## Open the browser app (no install needed): http://localhost:8000/app/
+	@echo "Open http://localhost:8000/app/  (Ctrl+C to stop)"
+	$(PY) -m http.server 8000
+
+setup:           ## Python env for the benchmark and tests
+	$(PY) -m venv $(VENV) && $(VPY) -m pip install -q -r requirements.txt
+
+test: setup      ## Core-path tests (about 30 s)
+	$(VPY) -I -m pytest -q tests
+
+test-app:        ## Headless-browser test of the app (needs Chrome and `npm install`)
+	node tests/smoke_app.mjs $(CHROME)
+
+bench-quick: setup
+	$(VPY) -I bench/run.py --quick
+
+bench: setup     ## Full benchmark: 5 test seeds x 1,500 households (about 40 min)
+	$(VPY) -I bench/seeds.py
+
+reviews: setup   ## How many reviews a desk worker needs, with and without the graph
+	$(VPY) -I bench/reviews.py
+
+data: setup      ## Rebuild data/demo.json
+	$(VPY) -I tools/make_demo.py
