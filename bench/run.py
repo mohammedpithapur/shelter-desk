@@ -41,16 +41,20 @@ def metrics(rank):
     return {k: {"n": v[0], "top1": v[1] / v[0], "top3": v[2] / v[0], "mrr": v[3] / v[0]} for k, v in out.items()}
 
 
-# A: name only (fuzzy match on first + last name), the usual desk workflow
-names = {sid: ((s["name"] or "") + " " + (s["last"] or "")).strip() for sid, s in sh.items() if s["name"]}
-sids, labels = list(names), list(names.values())
+# A: name only (fuzzy match on first + last name), the usual desk workflow, with the same
+# sex and estimated-age filter that B and C use, so the comparison is fair.
+from shelterdesk.matcher import age_tolerance
 rank_a = {}
 t0 = time.time()
 for rid, r in rep.items():
     if not r["name"]: rank_a[rid] = []; continue
+    tol = age_tolerance(r["age"])
+    pool = [(sid, ((s["name"] or "") + " " + (s["last"] or "")).strip()) for sid, s in sh.items()
+            if s["name"] and s["sex"] == r["sex"] and abs(s["age"] - r["age"]) <= tol]
+    if not pool: rank_a[rid] = []; continue
     q = (r["name"] + " " + (r["last"] or "")).strip()
-    res = process.extract(q, labels, scorer=fuzz.WRatio, limit=5)
-    rank_a[rid] = [sids[i] for _, _, i in res]
+    res = process.extract(q, [p[1] for p in pool], scorer=fuzz.WRatio, limit=5)
+    rank_a[rid] = [pool[i][0] for _, _, i in res]
 t_a = time.time() - t0
 
 m = Matcher(d)

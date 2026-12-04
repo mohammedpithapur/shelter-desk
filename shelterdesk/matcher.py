@@ -20,6 +20,11 @@ def desc_query(text):
     return " ".join(tokens(text)) or "unknown"
 
 
+def age_tolerance(age):
+    """Shelter staff estimate age; allow a wider band for older people."""
+    return max(4, round(0.3 * age))
+
+
 def name_query(first, last):
     ts = tokens(" ".join(x for x in (first, last) if x))
     return " ".join(t + "~" for t in ts if len(t) > 2)
@@ -42,10 +47,10 @@ class Matcher:
         rows = []
         for s in d["shelter"]:
             rows.append({"sid": s["sid"], "name": s["name"] or "", "last": s["last"] or "", "description": s["description"], "x": s["x"], "y": s["y"],
-                         "site": s["site"], "emb": self.emb.embed(s["description"]).tolist()})
+                         "site": s["site"], "sex": s["sex"], "age": s["age"], "emb": self.emb.embed(s["description"]).tolist()})
         for i in range(0, len(rows), 1000):
             self.run("""UNWIND $rows AS r CREATE (:Shelter {sid: r.sid, name: r.name, last: r.last, description: r.description,
-                        loc: point({x: r.x, y: r.y}), site: r.site, embedding: vector(r.emb, 256, FLOAT32)})""", {"rows": rows[i:i + 1000]})
+                        loc: point({x: r.x, y: r.y}), site: r.site, sex: r.sex, age: r.age, embedding: vector(r.emb, 256, FLOAT32)})""", {"rows": rows[i:i + 1000]})
         rows = []
         for r in d["reports"]:
             rows.append({"rid": r["rid"], "name": r["name"] or "", "last": r["last"] or "", "description": r["description"], "x": r["x"], "y": r["y"],
@@ -62,7 +67,8 @@ class Matcher:
         named = bool(report["name"]) and use_name
         qfile = "candidates_named.cypher" if named else "candidates_noname.cypher"
         p = {"v": self.emb.embed(report["description"]).tolist(), "desc_q": desc_query(report["description"]),
-             "x": report["x"], "y": report["y"], "radius": radius, "k": k, "top": top}
+             "x": report["x"], "y": report["y"], "radius": radius, "k": k, "top": top,
+             "sex": report["sex"], "age": report["age"], "age_tol": age_tolerance(report["age"])}
         if named: p["name_q"] = name_query(report["name"], report["last"]) or "zzzz"
         return self.run(read_q(qfile), p)
 
@@ -94,3 +100,21 @@ class Matcher:
         out = {}
         for x in res: out.setdefault(x["rid"], []).append(x["sid"])
         return out
+
+    def ranking_for(self, rid, top=5):
+        res = self.run("MATCH (r:Report {rid: $rid})-[c:CANDIDATE]->(s:Shelter) WHERE c.score > 0 RETURN s.sid AS sid, c.score AS score ORDER BY score DESC, sid LIMIT $top", {"rid": rid, "top": top})
+        return [x["sid"] for x in res], [x["score"] for x in res]
+
+    def relatives(self, rid):
+        return self.run(read_q("relatives.cypher"), {"rid": rid})[0]["rids"]
+
+    def confirm(self, rid, sid, rerank=True, w=0.25, rounds=2, confirmed_score=2.0):
+        """Record a confirmed match; mark the shelter record as taken; optionally re-rank the relatives."""
+        self.run(read_q("confirm.cypher"), {"rid": rid, "sid": sid, "confirmed_score": confirmed_score})
+        self.run(read_q("taken.cypher"), {"rid": rid, "sid": sid})
+        if rerank:
+            rel = self.relatives(rid)
+            if rel:
+                for _ in range(rounds):
+                    self.run(read_q("propagate.cypher"), {"w": w, "rids": rel})
+                    self.run("MATCH (r:Report)-[c:CANDIDATE]->() WHERE r.rid IN $rids AND coalesce(c.confirmed, false) = false AND c.base > 0 SET c.score = c.next", {"rids": rel})

@@ -87,8 +87,10 @@ def make_person(pid, hid, sex, age, last, rng, home):
     if sex == "f" and "beard" in feats: feats.remove("beard")
     if age < 10 and "toy" not in feats and rng.random() < 0.6: feats.append("toy")
     if age < 10:
-        feats = [f for f in feats if f not in ("beard", "glasses", "stick")]
+        feats = [f for f in feats if f in ("toy", "bag", "cap", "scar")]
         if not feats: feats = ["toy"]
+    if age < 4:
+        feats = [f for f in feats if f in ("toy", "cap")] or ["toy"]
     # last seen: home plus movement
     ang, dist = rng.random() * 2 * math.pi, rng.random() * 3000
     ls = (home[0] + math.cos(ang) * dist, home[1] + math.sin(ang) * dist)
@@ -102,7 +104,7 @@ def describe(p, rng, keep=0.7, error=0.08):
     attrs.append(rng.choice(HAIR[p["hair"]]))
     attrs.append(rng.choice(TOPS[p["top"]]))
     attrs.append(rng.choice(BOTTOMS[p["bottom"]]))
-    attrs.append(rng.choice(HEIGHT[p["height"]]))
+    if p["age"] >= 10: attrs.append(rng.choice(HEIGHT[p["height"]]))
     for f in p["features"]: attrs.append(rng.choice(FEATURES[f]))
     kept = [a for a in attrs if rng.random() < keep]
     if not kept: kept = [attrs[0]]
@@ -160,7 +162,8 @@ def generate(n_households=1500, seed=7, p_report=0.85, p_shelter=0.7, extent=200
                 site = group_site if rng.random() < 0.8 else rng.randrange(len(shelter_site))
                 shelter.append({"sid": "S%d" % len(shelter), "person_id": m, "household": hid, "name": nm, "name_mode": mode,
                                 "last": (p["last"] if (not unnamed and rng.random() < 0.8) else None),
-                                "description": describe(p, rng, keep=0.65), "x": loc[0], "y": loc[1], "site": site, "age": p["age"], "sex": p["sex"],
+                                "description": describe(p, rng, keep=0.65), "x": loc[0], "y": loc[1], "site": site,
+                                "age": max(0, round(p["age"] + rng.gauss(0, 1 + 0.12 * p["age"]))), "sex": p["sex"],
                                 "arrived_group": "H%d-%d" % (hid, site)})
     rel_r, rel_s = [], []
     by_h_r, by_h_s = {}, {}
