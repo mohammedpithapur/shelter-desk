@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+node_modules/
+scratch/
+data/*.json
+!data/demo.json
+results/*.tmp
