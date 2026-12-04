@@ -13,15 +13,16 @@ await p.goto("http://localhost:8789/app/"); await p.waitForFunction(() => /Ready
 const demo = JSON.parse(fs.readFileSync(path.join(root, "data/demo.json")));
 const rid = process.argv[3] || demo.featured.first_rid;
 await p.click("#tab-reports"); await p.type("#report-filter", rid); await p.click(`button[data-rid="${rid}"]`);
+if (await p.$("#tab-graph")) await p.click("#tab-graph");
 const shot = async (name) => { const el = await p.$("#graph-panel"); await el.screenshot({ path: `${out}/${name}.png` }); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const [ms, name] of [[900, "a-searches"], [2600, "b-fused"], [3800, "c-family"], [5200, "d-support"], [7500, "e-final"]]) { await wait(ms - (globalThis.__t || 0)); globalThis.__t = ms; await shot(name); }
 const sid = demo.truth[rid];
-await p.click(`button[data-confirm="${sid}"]`);
+await p.click((await p.$("#graph-confirm button")) ? "#graph-confirm button" : `button[data-confirm="${sid}"]`);
 globalThis.__t = 0;
 for (const [ms, name] of [[700, "f-confirm-pulse"], [1600, "g-confirm-move"], [4000, "h-confirm-final"]]) { await wait(ms - globalThis.__t); globalThis.__t = ms; await shot(name); }
 await p.click("#tab-free"); await p.$eval("#desc", (e) => (e.value = ""));
 await p.type("#desc", "elderly man with a white beard and a walking stick, last seen near the railway station");
-await p.click("#free-form button[type=submit]"); await wait(6000); await shot("i-typed");
+await p.click("#free-form button[type=submit]"); if (await p.$("#tab-graph")) await p.click("#tab-graph"); await wait(6000); await shot("i-typed");
 console.log("errors:", errs.length ? errs : "none");
 await b.close(); srv.close();

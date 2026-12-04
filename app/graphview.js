@@ -15,6 +15,7 @@ const W = { report: 140, channel: 100, cand: 280, rcand: 176, rel: 136 };
 const H = { report: 64, channel: 34, cand: 46, rcand: 32, rel: 44 };
 const COL = { ink: "#1d2327", muted: "#5d6670", line: "#c9ced4", accent: "#0b6e4f", soft: "#e3f3ec", gold: "#d97706", pulse: "#f59e0b", key: "#7c3aed" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 export function createGraphView(svg, caption) {
@@ -134,7 +135,7 @@ export function createGraphView(svg, caption) {
     const sc = n.score > 0.005 || conf ? n.score.toFixed(2) : "–";
     return g(`${ring}${glow}<rect width="${n.w}" height="${n.h}" rx="8" class="gv-cand${conf ? " gv-conf" : ""}"/>
       <rect x="0" y="${n.h - 5}" width="${(n.w * frac).toFixed(1)}" height="5" rx="2" class="gv-bar${conf ? " gv-conf" : ""}"/>
-      <text x="9" y="15" class="gv-t">${esc(n.label)}</text>
+      <text x="9" y="15" class="gv-t">${esc(clip(n.label, main ? 34 : 21))}</text>
       ${main ? `<text x="9" y="31" class="gv-s">${esc(n.sub || "")}</text><text x="${n.w - 8}" y="33" text-anchor="end" class="gv-score">${conf ? "✓ " : ""}${sc}</text>`
              : `<text x="9" y="26" class="gv-s">${conf ? "confirmed" : "score"} ${sc}</text>`}
       ${rank}${move}`);
@@ -303,7 +304,7 @@ export function createGraphView(svg, caption) {
     cn.confirmed = true; tween(cn, "score", 2.0, 0, 600);
     for (const n of nodes.values()) if (n.kind === "cand" && n !== cn) { tween(n, "shown", 0, 0, 500); tween(n, "score", 0, 0, 500); }
     placeMainConfirmed(cn);
-    say(`<b>Confirmed ${esc(sid)}.</b> Its score becomes 2.0, the other candidates drop out, and the record is taken for everyone else. Confidence now flows along ARRIVED WITH links to the relatives.`);
+    say(`<b>Confirmed ${esc(cn.label)}.</b> Its score becomes 2.0, the other candidates drop out, and the record is taken for everyone else. Confidence now flows along ARRIVED WITH links to the relatives.`);
     // Rebuild the relatives' columns from the new rankings.
     const old = new Map([...nodes].filter(([, n]) => n.kind === "rcand"));
     edges = edges.filter((e) => e.kind !== "candidate" && e.kind !== "companion");
@@ -342,7 +343,7 @@ export function createGraphView(svg, caption) {
         const n = truthy && nodes.get(`r:${r.rid}:${truthy.sid}`);
         return n && n.move ? `${esc(r.label.split(" · ")[1] || r.rid)}: ${esc(truthy.sid)} ${esc(n.move.replace("▲ ", "").replace("▼ ", ""))} → #${n.newRank}` : null;
       }).filter(Boolean);
-      say(`<b>Relatives re-ranked through the graph.</b> Records that arrived with ${esc(sid)} gain ${model.w} × 2.0 = ${(model.w * 2).toFixed(2)}.` + (best.length ? "<br>" + best.slice(0, 3).join("<br>") : ""));
+      say(`<b>Relatives re-ranked through the graph.</b> Records that arrived with ${esc(cn.label)} gain ${model.w} × 2.0 = ${(model.w * 2).toFixed(2)}.` + (best.length ? "<br>" + best.slice(0, 3).join("<br>") : ""));
     });
   }
 

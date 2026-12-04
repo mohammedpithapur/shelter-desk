@@ -1,79 +1,145 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shelter Desk: find a person from a description, a place and their relatives</title>
+<link rel="icon" href="data:,">
+<title>Shelter Desk</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1>Shelter Desk</h1>
-    <p class="tag">Find a person from a description, a place and their relatives. Runs offline in this browser tab with <a href="https://neo4j.com/labs/genai-ecosystem/relate/">Relate</a>.</p>
-  </div>
-  <div class="status" id="status" role="status" aria-live="polite">Loading…</div>
-</header>
-<p class="banner">Demo with invented data only: every person, family and place here is synthetic. Not affiliated with or endorsed by any aid organisation.</p>
-
-<section class="panel graph-panel" id="graph-panel" aria-labelledby="graph-h" hidden>
-  <div class="graph-head">
-    <h2 id="graph-h">How Relate found this person</h2>
-    <div class="graph-actions"><button id="graph-replay" type="button">Replay</button><button id="graph-hide" type="button">Hide</button></div>
-  </div>
-  <div id="graph-body">
-    <p id="graph-caption" class="graph-caption" aria-live="polite"></p>
-    <svg id="graph" viewBox="0 0 1000 320" role="img" aria-label="Graph of the report, the four searches, the shelter records they found, the relatives and their best matches, and the arrived-together links between them"></svg>
-    <p class="hint graph-legend"><span class="lg lg-ch"></span> search ranked it · <span class="lg lg-cp"></span> arrived together (counts when the relative's match has base score ≥ 0.8) · bar = score (2.0 = confirmed). Drawn from the live query results.</p>
-  </div>
-</section>
-
-<main>
-  <section class="panel" id="search-panel" aria-labelledby="search-h">
-    <h2 id="search-h">Who are you looking for?</h2>
-    <div class="tabs" role="tablist">
-      <button role="tab" id="tab-free" aria-selected="true">Describe a person</button>
-      <button role="tab" id="tab-reports" aria-selected="false">Family reports</button>
+<a class="skip" href="#workspace">Skip to results</a>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 15 16 5l12 10v12H4z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="20" r="2.6" fill="currentColor"/><circle cx="20" cy="20" r="2.6" fill="currentColor"/><path d="M12 20h8" stroke="currentColor" stroke-width="2"/></svg>
+    <div>
+      <h1>Shelter Desk</h1>
+      <p class="tag">Find a missing person from a description, a place and their family.</p>
     </div>
-    <form id="free-form" autocomplete="off">
-      <label for="desc">Description, in your own words</label>
-      <textarea id="desc" rows="4">young woman about 29, glasses, orange vest, brown hair, found near the bus depot</textarea>
-      <div class="row">
-        <div><label for="name">Name, if known</label><input id="name" placeholder="optional"></div>
-        <div><label for="sex">Sex</label><select id="sex"><option value="f">female</option><option value="m">male</option></select></div>
-        <div><label for="age">Age (about)</label><input id="age" type="number" min="0" max="110" value="29"></div>
+  </div>
+  <div class="top-right">
+    <span class="pill" id="status" role="status" aria-live="polite">Starting…</span>
+    <details class="demo-tools">
+      <summary>Demo tools</summary>
+      <div class="menu">
+        <label class="check"><input type="checkbox" id="key"> Show the answer key</label>
+        <p>Every person, family and place here is invented. Not affiliated with or endorsed by any aid organisation.</p>
       </div>
-      <p class="hint" id="place-hint">Last seen: click the map, or name a place in the description.</p>
-      <button type="submit" class="primary">Find</button>
+    </details>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="Search">
+    <div class="seg" role="tablist" aria-label="How to search">
+      <button role="tab" id="tab-free" aria-selected="true" aria-controls="free-form" tabindex="0">Describe someone</button>
+      <button role="tab" id="tab-reports" aria-selected="false" aria-controls="reports-view" tabindex="-1">Family reports</button>
+    </div>
+
+    <form id="free-form" role="tabpanel" aria-labelledby="tab-free" autocomplete="off">
+      <label for="desc" class="lbl">Who are you looking for?</label>
+      <textarea id="desc" rows="4" placeholder="For example: elderly man, white beard, walking stick, last seen near the railway station"></textarea>
+      <div class="examples" aria-label="Examples">
+        <span class="hint">Try:</span>
+        <button type="button" class="ex" data-ex="elderly man with a white beard and a walking stick, last seen near the railway station">Elderly man, walking stick</button>
+        <button type="button" class="ex" data-ex="girl about 6, red cardigan, brown hair, dark skirt, last seen near the clock tower">Girl about 6, red cardigan</button>
+        <button type="button" class="ex" data-ex="woman about 30, glasses, orange vest, brown hair, near the bus depot">Woman, glasses, orange vest</button>
+      </div>
+      <div class="row">
+        <div><label for="name" class="lbl small">Name, if known</label><input id="name" placeholder="optional"></div>
+        <div><label for="sex" class="lbl small">Sex</label><select id="sex"><option value="f">Female</option><option value="m">Male</option></select></div>
+        <div><label for="age" class="lbl small">Age</label><input id="age" type="number" min="0" max="110" value="30" inputmode="numeric"></div>
+      </div>
+      <p class="hint" id="place-hint">Last seen: name a place in the description, or click the map.</p>
+      <button type="submit" class="btn primary wide">Find matches</button>
     </form>
-    <div id="reports-view" hidden>
-      <label for="report-filter">Filter</label>
-      <input id="report-filter" placeholder="name, description or report id">
+
+    <div id="reports-view" role="tabpanel" aria-labelledby="tab-reports" hidden>
+      <label for="report-filter" class="lbl">Reports from families</label>
+      <input id="report-filter" type="search" placeholder="Search by name, description or report number">
       <ul id="report-list" class="report-list"></ul>
     </div>
-  </section>
 
-  <section class="panel" id="results-panel" aria-labelledby="results-h">
-    <h2 id="results-h">Possible matches</h2>
-    <div id="query-summary" class="hint"></div>
-    <ol id="results" class="results" aria-live="polite"></ol>
-    <details id="query-details">
-      <summary>Show the Cypher query (one query: meaning, words, spelling, place)</summary>
-      <pre id="query-text"></pre>
-    </details>
-  </section>
+    <figure class="mapbox">
+      <svg id="map" viewBox="0 0 400 400" role="img" aria-label="Map of the invented town: landmarks, shelters, the last-seen point and the top matches"></svg>
+      <figcaption class="hint"><span class="dot red"></span> last seen <span class="dot amber"></span> match <span class="tri"></span> shelter · click to set a last-seen point</figcaption>
+    </figure>
+  </aside>
 
-  <section class="panel" id="side-panel" aria-labelledby="map-h">
-    <h2 id="map-h">Map</h2>
-    <svg id="map" viewBox="0 0 400 400" role="img" aria-label="Map of the synthetic town with landmarks, shelters, the last-seen point and candidate locations"></svg>
-    <h2>Family</h2>
-    <div id="family" class="family"><p class="hint">Open a family report to see relatives. When you confirm one person, their relatives' matches re-rank.</p></div>
-  </section>
-</main>
+  <main id="workspace" class="workspace" tabindex="-1">
+    <section id="welcome" class="welcome">
+      <h2>Two lists, one person</h2>
+      <p class="lead">Families report who is missing. Shelters register who arrived. Names are often wrong or missing, so Shelter Desk matches on what people look like, where they were last seen, and who they arrived with.</p>
+      <ol class="steps">
+        <li><b>Describe someone</b> or open a family's report.</li>
+        <li><b>See the best matches</b> and why each one is there.</li>
+        <li><b>Confirm one person.</b> Their relatives' matches update through the graph.</li>
+      </ol>
+      <div class="cta">
+        <button type="button" id="demo-btn" class="btn primary big">Try the demo family</button>
+        <span class="hint" id="demo-hint"></span>
+      </div>
+      <dl class="facts">
+        <div><dt>59%</dt><dd>right person ranked first, against 37% for name search (test data)</dd></div>
+        <div><dt>0</dt><dd>servers, keys or network calls: it all runs in this tab with Relate</dd></div>
+      </dl>
+    </section>
 
-<footer>
-  <p>How it works: one Relate query fuses vector search over descriptions, full-text search, fuzzy name search and distance from the last-seen point, filtered by sex and estimated age. Relatives then re-rank each other through the graph: a candidate who arrived at a shelter together with a relative's match moves up. Benchmark and code: see the README.</p>
+    <section id="person" class="person" hidden aria-live="polite">
+      <div class="who">
+        <div class="avatar" id="avatar" aria-hidden="true"></div>
+        <div>
+          <p class="eyebrow" id="person-kind">Family report</p>
+          <h2 id="person-name"></h2>
+          <p class="facts-line" id="person-facts"></p>
+          <p class="quote" id="query-summary"></p>
+        </div>
+      </div>
+      <div class="kin" id="person-kin"></div>
+    </section>
+
+    <div id="views" hidden>
+      <div class="tabs2" role="tablist" aria-label="Results view">
+        <button role="tab" id="tab-matches" aria-selected="true" aria-controls="matches-view" tabindex="0">Matches</button>
+        <button role="tab" id="tab-graph" aria-selected="false" aria-controls="graph-panel" tabindex="-1">How Relate found them <span class="badge">graph</span></button>
+      </div>
+
+      <div id="matches-view" role="tabpanel" aria-labelledby="tab-matches" class="matches-grid">
+        <section id="results-panel" aria-labelledby="results-h">
+          <h3 id="results-h" class="sec">Best matches in the shelters</h3>
+          <ol id="results" class="results"></ol>
+        </section>
+        <section aria-labelledby="family-h">
+          <h3 id="family-h" class="sec">Family</h3>
+          <div id="family" class="family"></div>
+        </section>
+      </div>
+
+      <section id="graph-panel" role="tabpanel" aria-labelledby="tab-graph" class="graph-panel" hidden>
+        <div class="graph-head">
+          <p id="graph-caption" class="graph-caption" aria-live="polite"></p>
+          <div class="graph-actions">
+            <div id="graph-confirm" class="graph-confirm"></div>
+            <button id="graph-replay" type="button" class="btn" aria-label="Replay the animation">↻ Replay</button>
+          </div>
+        </div>
+        <div id="graph-body">
+          <svg id="graph" viewBox="0 0 1000 320" role="img" aria-label="How the match was found: the report, the four searches, the shelter records they found, the relatives and their best matches, and the arrived-together links between them"></svg>
+          <div class="graph-foot">
+            <p class="hint graph-legend"><span class="lg lg-ch"></span> a search ranked it <span class="lg lg-cp"></span> arrived together <span class="lg lg-bar"></span> score (2.0 = confirmed). Every number comes from a Relate query.</p>
+          </div>
+          <details id="query-details">
+            <summary>Show the Cypher query that ran</summary>
+            <pre id="query-text"></pre>
+          </details>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<footer class="foot">
+  <p>Shelter Desk runs entirely in this browser tab on <a href="https://neo4j.com/labs/genai-ecosystem/relate/">Relate</a> (WebAssembly). Invented data only. Not affiliated with or endorsed by any aid organisation.</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

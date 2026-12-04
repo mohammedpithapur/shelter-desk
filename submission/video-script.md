@@ -2,21 +2,21 @@
 
 Record at 1440×900, browser zoom 100%, Wi-Fi switched off after the page loads (show the icon once).
 Voice: calm, plain. On-screen captions in brackets. Times are cumulative.
-The graph view plays by itself when a report opens (about 7 seconds); press **Replay** for a second take.
+Start on the welcome screen. **Try the demo family** opens Hanna's report on the graph tab and plays it (about 7 seconds); **↻ Replay** gives a second take.
 
 ---
 
-**0:00–0:15 — Hook (screen: the graph view, R663 already open and finished playing)**
+**0:00–0:15 — Hook (screen: graph tab, demo family already open and finished playing)**
 > "This little girl has no name at the shelter. They registered her as 'baby about 3'. Watch what happens when I confirm her big sister."
-*(click Confirm on Hanna's card — in the graph, a green pulse runs along ARRIVED WITH and the baby's record S545 rises to #1, "▲ was #6")*
+*(click **Confirm #1: Hannah Kim** at the top of the graph — a green pulse runs along ARRIVED WITH and the baby's record S545 rises to #1, "▲ was #6")*
 > "Her real record just jumped from sixth to first, because the two sisters arrived together. That's the graph doing the work."
 [caption: Offline. No API key. Synthetic data.]
 
 **0:15–0:32 — The problem**
 > "After a disaster, families report who's missing, and shelters register who arrived. Names are misspelled, missing or wrong, ages are guesses, and the internet is often down. Searching by name misses the people who need help most."
-*(screen: a family report card next to a shelter record that has no name)*
+*(screen: switch to the **Matches** tab: Hanna's report at the top, the shelter cards with plain-language reasons, and the Family column where Ahhnita's list shows ▲ was #6)*
 
-**0:32–1:05 — Watch Relate search (open R663 again, or press Replay; let the graph play)**
+**0:32–1:05 — Watch Relate search (back to the graph tab, press ↻ Replay; let it play)**
 > "One Cypher query runs four searches at once, in this browser tab, on Relate compiled to WebAssembly." *(channels light up)* "Meaning, using a vector index. Words, using full-text. Spelling, using fuzzy name search. Place, using distance from where she was last seen."
 > *(scores fill in)* "The ranks are fused into one score."
 > *(relatives appear, ARRIVED WITH lights up, S544 glows)* "Then the graph. Her relatives' best matches, and who arrived at the shelter with whom. Hanna's record gets support because Sofia, from the same family, has a strong match who arrived with her. Every number here is a real query result."

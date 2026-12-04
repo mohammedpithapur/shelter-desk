@@ -8,6 +8,8 @@ Shelter Desk matches the lists on a laptop with no network and no API key. One C
 
 > Demo data only. Every person, family, shelter and place here is synthetic. Shelter Desk is not affiliated with or endorsed by any aid organisation.
 
+![The redesigned app: Hanna's family report, matches with reasons, and the family re-ranked](submission/screenshots/ui/5-confirmed-matches.png)
+
 ![Graph view: confirming Hanna, 6, sends confidence along an arrived-together link and her unnamed baby sister's true record moves from #6 to #1](submission/screenshots/graph/h-confirm-final.png)
 
 *The graph view draws the live query results: the four searches, the fused scores, the relatives' best matches and the arrived-together links that move them.*
@@ -29,11 +31,11 @@ python3 -m http.server 8000        # or: make demo
 Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. After the page loads you can switch off the network and it keeps working.
 
 Try it:
-1. **Family reports** tab, type `R663`, open it. The graph view at the top plays how Relate found her: four searches in one query, the fused score, then her relatives and the records that arrived together with hers. Hanna, 6, is the top match.
-2. Under **Family**, her baby sister (R664, reported as "Ahhnita", registered by the shelter with no name at all) has her true record outside the top 5.
-3. Press **Confirm** on Hanna's match. In the graph, confidence flows along the ARRIVED WITH link and the baby's true record jumps to #1. Press **Open** on the baby: the top card says why (*arrived with S544, confirmed match for relative Hanna*).
-4. **Describe a person** tab: type anything ("elderly man, white beard, walking stick, near the railway station") and press Find. Open **Show the Cypher query** to see the one query that ran.
-5. Tick **Show answer key** to see the synthetic ground truth.
+1. Press **Try the demo family** on the welcome screen. It opens Hanna, 6, on the **How Relate found them** tab and plays the search: four searches in one query, the fused scores, then her relatives and the records that arrived together with hers.
+2. Her baby sister Ahhnita (R664) is registered at a shelter with no name; her true record starts outside the top 5.
+3. Press **Confirm #1: Hannah Kim**. Confidence flows along the ARRIVED WITH link and the baby's true record jumps to #1 (▲ was #6). The **Matches** tab shows the same change in the Family column, with plain-language reasons on every card.
+4. **Describe someone** (left): type anything or pick an example ("Elderly man, walking stick") and press **Find matches**. **Show the Cypher query that ran** is under the graph.
+5. **Demo tools → Show the answer key** marks the synthetic ground truth.
 
 **Benchmark and tests (Python 3.10+):**
 
