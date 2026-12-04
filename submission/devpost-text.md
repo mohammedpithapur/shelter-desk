@@ -21,7 +21,12 @@ A desk worker opens a family report, or just types a description and clicks the 
 Working browser app (search, family reports, confirm, re-rank with ▲/▼ movement, map, answer-key toggle, "show the Cypher query"); reproducible benchmark over 5 seeds; desk-worker review simulation; pytest core tests including a break-it test; headless-Chrome end-to-end test; JS/Python embedder parity test.
 
 ## Measured results
-BENCHMARK_SHORT
+On 5 held-out synthetic datasets (1,500 households each, 15,714 matchable reports), with paired 95% bootstrap intervals:
+- **Right person at #1: name-only search 37.3% → Shelter Desk 59.0%** (+21.7 points, CI +20.8 to +22.6). In the top 3: 50.2% → 70.6%.
+- **The graph step alone adds 11.4 points at #1** (CI +10.9 to +11.9).
+- **When the name is unknown** (36% of reports), name search finds no one. Shelter Desk puts 51.4% in the top 3.
+- **Desk simulation:** 18% fewer checks per report (2.51 → 2.07), and 79.1% of people found within 5 checks instead of 73.8%.
+- **Honest limit:** for a known, correctly spelled name, plain name search gets into the top 3 slightly more often (84.1% against our 82.1%).
 
 ## Usefulness
 Family tracing after disasters is slow, manual and often offline. Shelter Desk runs on any laptop, keeps data on the device, and helps most where name search fails: wrong or unknown names. It is a demonstration on synthetic data; real use would need consent, data protection, and people who run family tracing.

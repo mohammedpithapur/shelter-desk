@@ -19,24 +19,32 @@ for seed in a.seeds:
         subprocess.run([sys.executable, os.path.join(here, "run.py"), "--seed", str(seed), "--households", str(a.households), "--out", out], check=True)
     rows += [dict(v, seed=seed) for v in json.load(open(out.replace(".json", ".ranks.json"))).values()]
 
-hit = lambda p, k: 1.0 if p is not None and p <= k else 0.0
-def stat(sub, sys_, k): return sum(hit(r[sys_], k) for r in sub) / len(sub)
-def ci(sub, f, n=2000, rng=random.Random(0)):
-    vals = sorted(f([sub[rng.randrange(len(sub))] for _ in sub]) for _ in range(n))
-    return vals[int(0.025 * n)], vals[int(0.975 * n)]
+import numpy as np
+rng = np.random.default_rng(0)
+B_SAMPLES = 2000
 
-res = {"seeds": a.seeds, "households_per_seed": a.households, "scenarios": {}}
-print(f"{len(rows)} matchable reports over seeds {a.seeds}")
-for sc in ("name known", "wrong name", "name unknown", "all"):
-    sub = [r for r in rows if sc == "all" or r["scenario"] == sc]
+
+def summary(sub):
+    """Hit rates at top-1 and top-3 for A, B, C, with paired 95% bootstrap intervals (resampling reports)."""
+    pos = {s: np.array([r[s] if r[s] is not None else 99 for r in sub]) for s in "ABC"}
+    idx = rng.integers(0, len(sub), size=(B_SAMPLES, len(sub)))
     e = {"n": len(sub)}
     for k in (1, 3):
-        for s in "ABC":
-            v = stat(sub, s, k); lo, hi = ci(sub, lambda x: stat(x, s, k)); e[f"{s}_top{k}"] = [round(v, 3), round(lo, 3), round(hi, 3)]
-        d = lambda x: stat(x, "C", k) - stat(x, "B", k); lo, hi = ci(sub, d); e[f"C_minus_B_top{k}"] = [round(d(sub), 3), round(lo, 3), round(hi, 3)]
-        d2 = lambda x: stat(x, "C", k) - stat(x, "A", k); lo, hi = ci(sub, d2); e[f"C_minus_A_top{k}"] = [round(d2(sub), 3), round(lo, 3), round(hi, 3)]
-    res["scenarios"][sc] = e
-    f = lambda t: f"{t[0]:.3f} [{t[1]:.3f}, {t[2]:.3f}]"
+        hits = {s: (pos[s] <= k).astype(float) for s in "ABC"}
+        boot = {s: hits[s][idx].mean(axis=1) for s in "ABC"}
+        ci = lambda v, b: [round(float(v), 3), round(float(np.quantile(b, 0.025)), 3), round(float(np.quantile(b, 0.975)), 3)]
+        for s in "ABC": e[f"{s}_top{k}"] = ci(hits[s].mean(), boot[s])
+        e[f"C_minus_B_top{k}"] = ci(hits["C"].mean() - hits["B"].mean(), boot["C"] - boot["B"])
+        e[f"C_minus_A_top{k}"] = ci(hits["C"].mean() - hits["A"].mean(), boot["C"] - boot["A"])
+    return e
+
+
+res = {"seeds": a.seeds, "households_per_seed": a.households, "bootstrap_samples": B_SAMPLES, "scenarios": {}}
+print(f"{len(rows)} matchable reports over seeds {a.seeds}")
+f = lambda t: f"{t[0]:.3f} [{t[1]:.3f}, {t[2]:.3f}]"
+for sc in ("name known", "wrong name", "name unknown", "all"):
+    sub = [r for r in rows if sc == "all" or r["scenario"] == sc]
+    e = summary(sub); res["scenarios"][sc] = e
     print(f"\n{sc} (n={len(sub)})")
     for k in (1, 3):
         print(f"  top{k}: A {f(e[f'A_top{k}'])}  B {f(e[f'B_top{k}'])}  C {f(e[f'C_top{k}'])}  C-B {f(e[f'C_minus_B_top{k}'])}  C-A {f(e[f'C_minus_A_top{k}'])}")

@@ -24,7 +24,7 @@ Voice: calm, plain. On-screen captions in brackets. Times are cumulative.
 
 **1:05–1:30 — The graph and the numbers**
 *(screen: README benchmark table)*
-> "Then the graph. People who arrived together and relatives from the same family support each other. On five test datasets of fifteen hundred families each, versus a name-only search, Shelter Desk finds [X] more people at rank one — and when the name is unknown, name search finds nobody while we find [Y] percent."
+> "Then the graph. People who arrived together and relatives from the same family support each other. On five test datasets of fifteen hundred families each, versus a name-only search, Shelter Desk puts the right person first for 59 percent of reports. Name search manages 37. And when the name is unknown, name search finds nobody, while we get half of them into the top three."
 [caption: numbers from `make bench`, 95% confidence intervals in README]
 
 **1:30–1:45 — It runs anywhere**
@@ -37,4 +37,4 @@ Voice: calm, plain. On-screen captions in brackets. Times are cumulative.
 
 ---
 
-Fill [X] and [Y] from `results/benchmark_seeds.json` (scenario "all" C_minus_A_top1, and "name unknown" C_top3).
+Numbers are from `results/benchmark_seeds.json`.

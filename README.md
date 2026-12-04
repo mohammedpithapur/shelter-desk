@@ -96,7 +96,34 @@ The same `.cypher` files run in Python and in the browser. The JavaScript embedd
 
 ## Does the graph help? Measured, with a baseline
 
-BENCHMARK_SECTION
+We compare three ways of ranking the shelter register for every family report whose person really is in a shelter:
+
+- **A, name only:** fuzzy name search (RapidFuzz `WRatio`), with the same sex and age filter. This is how a desk usually searches.
+- **B, Shelter Desk without the graph:** the one fused Relate query (meaning, words, spelling, place).
+- **C, Shelter Desk:** B plus the graph re-rank.
+
+The test data is **5 independent seeds × 1,500 households** (about 22,500 family reports, 18,500 shelter records and 15,714 reports whose person is in a shelter). The graph settings were chosen on seed 1, which is never used for testing. The brackets are paired 95% bootstrap intervals over reports. Reproduce with `make bench`; results are in `results/benchmark_seeds.json`.
+
+| Name situation (share of reports) | Found at #1: A → B → **C** | Found in top 3: A → B → **C** |
+|---|---|---|
+| Name known (59%) | 63.0% → 57.4% → **69.4%** | **84.1%** → 70.5% → 82.1% |
+| Wrong name (5%) | 6.4% → 48.9% → **61.2%** | 14.6% → 63.6% → **73.5%** |
+| Name unknown (36%) | 0% → 31.6% → **41.8%** | 0% → 43.4% → **51.4%** |
+| **All** | 37.3% → 47.7% → **59.0%** | 50.2% → 60.4% → **70.6%** |
+
+- **Compared with name-only search, Shelter Desk puts the right person at #1 for 21.7 points more reports** (95% CI +20.8 to +22.6), and in the top 3 for 20.5 points more (+19.7 to +21.3).
+- **The graph step alone adds 11.4 points at #1** (+10.9 to +11.9) over the same query without it.
+- **Where name search is already good, it stays better in one place.** For a known, correctly spelled name, plain name search gets the person into the top 3 slightly more often: 84.1% against our 82.1%, a gap of 2.0 points (CI 1.0 to 2.9). Shelter Desk is still better at #1 for those reports (+6.4 points).
+- **Small registers gain less.** With 150 households the graph has less to work with, and on the tuning seed its #1 rate for known names was 2 points below the query without the graph.
+
+**Desk simulation (`make reviews`, seed 7, 1,500 households, 3,069 reports).** A desk worker goes family by family, checks up to 5 candidates per report and confirms the true one when they see it.
+
+| | No graph (B) | Shelter Desk (C) |
+|---|---|---|
+| People found within 5 checks | 73.8% | **79.1%** |
+| Checks per report | 2.51 | **2.07** (18% fewer) |
+
+**Speed.** The browser loads about 900 reports and 750 shelter records, builds the graph and indexes in about 2 seconds. A search plus re-rank then takes well under a second in the tab.
 
 ## Tests
 

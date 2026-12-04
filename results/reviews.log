@@ -1,0 +1,19 @@
+{
+ "households": 1500,
+ "seed": 7,
+ "B_no_graph": {
+  "reports": 3069,
+  "resolved_within_5": 2264,
+  "resolved_share": 0.7376995764092539,
+  "total_reviews": 7707,
+  "reviews_per_report": 2.5112414467253177
+ },
+ "C_graph_rerank": {
+  "reports": 3069,
+  "resolved_within_5": 2428,
+  "resolved_share": 0.7911371782339525,
+  "total_reviews": 6352,
+  "reviews_per_report": 2.069729553600521
+ },
+ "seconds": 900.4
+}
