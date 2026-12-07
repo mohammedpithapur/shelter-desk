@@ -102,3 +102,19 @@ def test_descriptions_fit_the_person():
             assert not parts & {"long skirt", "dark skirt", "ankle-length skirt", "pink dress", "rose frock", "yellow sari", "gold bangles"}, rec["description"]
         if rec["age"] >= 16:
             assert not parts & {"holding a toy", "carrying a teddy bear", "small stuffed toy"}, rec["description"]
+
+
+STORE = os.path.join(os.path.dirname(__file__), "..", "data", "shelterdesk.rl")
+
+
+@pytest.mark.skipif(not os.path.exists(STORE), reason="run `make store` first")
+def test_saved_store_opens_read_only_and_explains_matches():
+    import json, relate
+    d = json.load(open(os.path.join(os.path.dirname(STORE), "demo.json"), encoding="utf8"))
+    db = relate.connect(STORE, read_only=True)
+    n = db.execute("MATCH (r:Report) RETURN count(r) AS n").fetchall()[0]["n"]
+    assert n == len(d["reports"])
+    rows = db.execute("MATCH (:Report {rid: $rid})-[c:CANDIDATE]->(s:Shelter) RETURN s.sid AS sid, c.why AS why ORDER BY c.score DESC LIMIT 1",
+                      {"rid": d["featured"]["first_rid"]}).fetchall()
+    assert rows and rows[0]["why"], "each stored candidate keeps the per-channel ranks behind it"
+    db.close()

@@ -47,7 +47,37 @@ make reviews       # desk-worker review simulation
 make test-app      # headless-browser test of the app (needs Chrome; run `npm install` first)
 ```
 
-Pinned versions: `relate-db==1.5.0` (Python), `@relate/relate-wasm@1.5.0` (vendored, unmodified, in `app/vendor/relate-wasm`), `rapidfuzz==3.14.7`, `numpy==2.5.5`.
+Pinned versions: `relate-db==1.5.0` (Python), `@relate/relate-wasm@1.5.0` (vendored, unmodified, in `app/vendor/relate-wasm`), `rapidfuzz==3.14.7`, `numpy==2.5.5`. The optional MCP step uses the Relate CLI v1.5.0.
+
+## The saved store and MCP
+
+**Which Relate mode, and why.** The browser app runs Relate **in memory**: a desk opens the page, the graph is built in about 2 seconds, and nothing is written to the device, which matters for data about missing people. So that judges (and a supervisor) can inspect the result without the app, the same graph is also saved as a **single file**, [`data/shelterdesk.rl`](data/shelterdesk.rl) (34 MB). One file is easy to copy between offline desks or hand to a reviewer; a directory store would add nothing here because nothing writes to it after it is built.
+
+The file holds exactly what the app builds on load, after every report has been matched: 906 `Report` and 745 `Shelter` nodes with embeddings and points, `RELATIVE` and `COMPANION` (arrived together) edges, and 13,590 `CANDIDATE` edges, each with the fused score, the per-channel ranks behind it (`why`, e.g. `["meaning#4", "words#1", "spelling#1", "place#9"]`) and the score after the relatives step. It is built by our Python code from `data/demo.json` with the same `.cypher` files:
+
+```bash
+make store        # rebuilds data/shelterdesk.rl, about 20 s
+```
+
+Open it from Python with `relate.connect("data/shelterdesk.rl", read_only=True)`, or with the [Relate CLI](https://github.com/relatedb/relate#install).
+
+**Ask it from an AI assistant (MCP, read-only).** The Relate CLI serves the file over MCP, so an assistant such as Claude Code or Claude Desktop can answer questions like "why is S544 the top match for R663?" from the graph itself. `--read-only` means the server offers only `get_schema` and `read_cypher`; a write is refused and the file is never changed.
+
+```bash
+# Claude Code
+claude mcp add shelterdesk -e RELATE_TELEMETRY=0 -- relate serve --mcp stdio --database "$PWD/data/shelterdesk.rl" --read-only
+```
+
+```json
+{ "mcpServers": { "shelterdesk": {
+    "command": "relate",
+    "args": ["serve", "--mcp", "stdio", "--database", "/full/path/to/shelter-desk/data/shelterdesk.rl", "--read-only"],
+    "env": { "RELATE_TELEMETRY": "0" } } } }
+```
+
+`make mcp-check` (`tools/mcp_check.py`, standard library only) does what a host does: it starts that server, lists the tools, asks for the schema, asks for the featured family's top matches and the relatives' evidence, checks that a write is refused, and checks the file's hash is unchanged.
+
+The standalone Relate CLI sends anonymous usage metrics by default (command shapes, no queries, paths or data; see its [README](https://github.com/relatedb/relate#telemetry)). Every command here sets `RELATE_TELEMETRY=0`. The browser app and the Python package send nothing.
 
 ## How it works
 
@@ -96,6 +126,8 @@ Weak relative candidates give no support, so a person who arrived alone is not p
 | Multi-hop pattern matching | `propagate.cypher`, `explain.cypher` (Report–Report–Shelter–Shelter) |
 | Graph view built from query rows | `app/graphview.js` draws the rows of the candidate, `COMPANION` and `explain` queries; every score and rank on screen is a Relate result |
 | `MERGE`, `SET`, `UNWIND` batch loads | confirm, re-rank, loading |
+| Single-file store (`relate.Connection("data/shelterdesk.rl")`) | `tools/build_store.py` writes `data/shelterdesk.rl` |
+| MCP server, read-only (`relate serve --mcp stdio --read-only`) | `tools/mcp_check.py`; assistant setup in [The saved store and MCP](#the-saved-store-and-mcp) |
 
 The same `.cypher` files run in Python and in the browser. The JavaScript embedder reproduces the Python one exactly (`tests/embedder_parity.mjs`, cosine 1.000000).
 
@@ -149,13 +181,13 @@ The test data is **5 independent seeds × 1,500 households** (about 22,500 famil
 
 ## Data and safety
 
-All people are invented by the generator; names come from a mixed list of common first names. No real person, organisation or event is represented. Nothing leaves the machine: no network calls, no telemetry, no keys.
+All people are invented by the generator; names come from a mixed list of common first names. No real person, organisation or event is represented. Nothing leaves the machine: no network calls, no telemetry, no keys. (The one exception is optional: the standalone Relate CLI used for MCP has anonymous usage metrics on by default, which our commands switch off with `RELATE_TELEMETRY=0`.)
 
 ## Disclosure
 
 - Built for the Relate by Neo4j Hackathon. All code, data generation and assets in this repo were made during the submission period (work started in December 2026, after submissions opened on 11 Nov 2026 Pacific); no earlier project was reused.
 - Built by Mohammed Pithapur, with significant AI assistance (Claude Code) for code and writing.
-- Relate (`relate-db`, `@relate/relate-wasm`) — Apache-2.0, by Neo4j. Vendored unmodified.
+- Relate (`relate-db`, `@relate/relate-wasm`) — Apache-2.0, by Neo4j. Vendored unmodified. The Relate CLI (optional, for MCP) is installed separately and not included.
 - WordLlama embedding table — MIT, © 2024 Lee Miller; extracted from the `wordllama` wheel by `tools/build_embedder_assets.py`.
 - RapidFuzz — MIT (baseline only).
 
@@ -168,6 +200,7 @@ shelterdesk/    generator, embedder, matcher (Python)
 bench/          run.py (one seed), seeds.py (5 seeds + CIs), reviews.py (desk simulation)
 tests/          pytest core tests, headless app test, embedder parity
 data/demo.json  the demo's synthetic registries
+data/shelterdesk.rl  the same graph, matched, as one Relate file (make store)
 results/        benchmark outputs
 ```
 

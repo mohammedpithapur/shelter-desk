@@ -31,10 +31,11 @@ def name_query(first, last):
 
 
 class Matcher:
-    def __init__(self, data, embedder=None):
+    def __init__(self, data, embedder=None, database=":memory:"):
+        """database: ":memory:" (benchmark, tests) or a path such as data/shelterdesk.rl (a single-file store)."""
         self.data = data
         self.emb = embedder or Embedder()
-        self.db = relate.Connection(":memory:")
+        self.db = relate.Connection(database)
         self._load()
 
     def run(self, q, params=None):
@@ -81,10 +82,10 @@ class Matcher:
             if not res: continue
             m = max(x["rrf"] for x in res)
             for x in res:
-                batch.append({"rid": r["rid"], "sid": x["sid"], "base": x["rrf"] / m})
+                batch.append({"rid": r["rid"], "sid": x["sid"], "base": x["rrf"] / m, "why": x["why"]})
         for i in range(0, len(batch), 2000):
             self.run("""UNWIND $b AS b MATCH (r:Report {rid: b.rid}), (s:Shelter {sid: b.sid})
-                        CREATE (r)-[:CANDIDATE {base: b.base, score: b.base, next: b.base, expanded: false}]->(s)""", {"b": batch[i:i + 2000]})
+                        CREATE (r)-[:CANDIDATE {base: b.base, score: b.base, next: b.base, expanded: false, why: b.why}]->(s)""", {"b": batch[i:i + 2000]})
         return len(batch)
 
     def propagate(self, w=0.25, rounds=1, rids=None, expand=False, min_score=0.9, min_support=0.8):
