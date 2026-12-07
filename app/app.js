@@ -244,22 +244,46 @@ function renderKin() {
   }).join("")}</div>`;
 }
 
-const CH_WORDS = { meaning: "similar description", words: "same words", spelling: "name spelling", place: "near last-seen place" };
+const CH_WORDS = { meaning: "description is similar", words: "uses the same words", spelling: "name is spelled alike", place: "found near where last seen" };
 function whyChips(c) {
   const chips = parseWhy(c.why).sort((a, b) => a[1] - b[1]).map(([ch, rk]) => {
     const extra = ch === "place" && c.metres != null ? ` · ${c.metres < 1000 ? Math.round(c.metres / 10) * 10 + " m" : (c.metres / 1000).toFixed(1) + " km"}` : "";
     return `<li class="chip" title="${ch} search ranked it #${rk}">${icon(ch === "place" ? "pin" : ch)}${CH_WORDS[ch] || ch}${extra}</li>`;
   });
   if (!c.confirmed) for (const sup of supportFor(current.rid, c.sid).slice(0, 2)) {
-    chips.push(`<li class="chip arrived" title="Arrived at the shelter together with ${esc(sup.via)}">${icon("link")}arrived with ${esc(sup.relName)}’s ${sup.score >= CONFIRMED_SCORE ? "confirmed" : "likely"} match · +${pts(W * sup.score)}</li>`);
+    chips.push(`<li class="chip arrived" title="Arrived at the shelter together with ${esc(sup.via)}">${icon("link")}came in with ${esc(sup.relName)}’s ${sup.score >= CONFIRMED_SCORE ? "confirmed" : "likely"} match</li>`);
   }
   return chips.join("");
 }
 
 function scoreBlock(c, max) {
   return `<div class="score" title="Fused score. 100 = the best result from the four searches; each “arrived with” link adds up to 25 more.">
-    <span class="score-n">${c.confirmed ? "✓" : pts(c.score)}</span> <span class="score-l">${c.confirmed ? "confirmed" : "score"}</span>
+    <span class="score-n">${c.confirmed ? "Confirmed" : c.score >= 0.95 ? "Strong match" : c.score >= 0.6 ? "Possible" : "Weak"}</span>
+    ${c.confirmed ? "" : `<span class="score-l">score ${pts(c.score)}</span>`}
     <span class="bar"><i style="--w:${c.confirmed ? 1 : Math.min(1, c.score / max).toFixed(3)}"></i></span></div>`;
+}
+
+// A plain-language guide: what this screen shows and what to press next.
+function renderGuide() {
+  const g = $("guide"); if (!current) { g.innerHTML = ""; return; }
+  const w = who(), name = w === "the person" ? "the person" : w, list = shownList();
+  const step = (n, of, title, body, actions = "") => `<p class="guide-step">Step ${n} of ${of}</p><div class="guide-main"><p class="guide-title">${title}</p><p>${body}</p></div>${actions ? `<div class="guide-actions">${actions}</div>` : ""}`;
+  const of = current.family.length ? 3 : 2;
+  if (view === "graph") {
+    g.innerHTML = step(of, of, `How the app found ${esc(name)}`, `Read the picture left to right: ${isTyped() ? "your description" : "the family’s report"} → four kinds of search → shelter records${current.family.length ? " → the family. <b class=\"amber\">Orange lines</b> join people who arrived at a shelter together. That link is what moves a relative’s match up the list." : "."}`,
+      `<button class="btn ghost" data-go="matches">← Back to the matches</button>`);
+  } else if (!list.length) {
+    g.innerHTML = step(1, of, "No match yet", "Nobody registered at a shelter looks close enough. Try fewer details or a different place.", `<button class="btn ghost" data-go="search">Change the description</button>`);
+  } else if (!current.confirmedSid) {
+    g.innerHTML = step(1, of, `Is one of these ${esc(name)}?`, `These people were registered at shelters. The best guess is at the top, with the reasons it matches. If it looks right, press <b>This is ${esc(name === "the person" ? "them" : name)}</b>.`);
+  } else {
+    const ch = [...(current.changed || [])];
+    const moved = ch.map((x) => { const r = reportsById.get(x), t = ranking(x, 1)[0], was = (current.prev[x] || []).indexOf(t?.sid) + 1; return `<b>${esc(r.name || shortName(r))}</b>’s best match moved from ${was ? "#" + was : "outside the list"} to #1`; });
+    g.innerHTML = step(2, of, `${esc(name === "the person" ? "Match" : name)} confirmed`,
+      ch.length ? `That also helped the family: ${moved.join(", ")}, because they came into the shelter together. See the <b class="amber">orange box</b>${matchMedia("(max-width: 760px)").matches ? " under Family" : " on the right"}.`
+        : current.family.length ? "The family’s lists did not change this time." : "This was a typed description, so there is no family to update.",
+      `${current.family.length ? `<button class="btn primary" data-view-go="graph">Next: see how it was found →</button>` : ""}<button class="btn ghost" data-undo="1">Undo</button>`);
+  }
 }
 
 function renderResults(justConfirmed) {
@@ -325,7 +349,7 @@ function renderFamily(moved) {
     if (ch && current.confirmedSid && list[0]) {
       const linked = run(`MATCH (:Shelter {sid: $a})-[:COMPANION]-(b:Shelter {sid: $b}) RETURN count(*) AS n`, { a: current.confirmedSid, b: list[0].sid })[0].n > 0;
       const cs = shelterById.get(current.confirmedSid);
-      if (linked) note = `<p class="rel-note">${icon("link")} ${list[0].sid} arrived with ${current.confirmedSid} · ${esc(sitesName[cs.site] || "")}</p>`;
+      if (linked) note = `<p class="rel-note">${icon("link")} Came into ${esc(sitesName[cs.site] || "the shelter")} together with ${esc(who() === "the person" ? "the confirmed person" : who())}</p>`;
     }
     const jump = ch && head !== 1 ? `<p class="jump" aria-hidden="true">${head ? `#${head}` : "new"} <span>→</span> <b>#1</b></p>` : "";
     return `<section class="rel${ch ? " changed" : ""}${ch && !REDUCED ? " glow" : ""}" aria-label="${esc(fullName(r))}${ch ? ", list changed" : ""}">
@@ -392,7 +416,7 @@ function confirmMatch(sid) {
   rerank(current.family);
   current.confirmedSid = sid;
   current.changed = new Set(current.family.filter((x) => ranking(x, 3).map((c) => c.sid).join() !== (prevRanks[x] || []).slice(0, 3).join()));
-  renderResults(true); renderFamily(true); renderKin(); drawMap();
+  renderResults(true); renderFamily(true); renderKin(); drawMap(); renderGuide();
   current.pendingConfirm = null;
   if (view === "graph") { showGraph("confirm", { sid, prevRanks }); graphSeen = key(); }
   else { graphSeen = null; current.pendingConfirm = { sid, prevRanks }; }
@@ -408,7 +432,7 @@ function undoConfirm() {
   current.confirmedSid = null; current.shown = null; current.changed = null; current.pendingConfirm = null;
   buildFor([rid, ...current.family]);
   current.prev = Object.fromEntries(current.family.map((x) => [x, ranking(x, 10).map((c) => c.sid)]));
-  renderResults(); renderFamily(); renderKin(); drawMap();
+  renderResults(); renderFamily(); renderKin(); drawMap(); renderGuide();
   if (view === "graph") showGraph("static");
   graphSeen = view === "graph" ? key() : null;
   announce("Confirmation undone. The matches are back to how the searches and the graph ranked them.");
@@ -469,6 +493,7 @@ function setView(v, focus) {
   $("matches-view").hidden = v === "graph";
   $("matches-view").dataset.focus = v;
   $("graph-panel").hidden = v !== "graph";
+  renderGuide();
   if (v === "graph" && current && graphSeen !== key()) {
     graphSeen = key();
     if (current.pendingConfirm) { showGraph(graphFor === current.rid ? "confirm" : "static", current.pendingConfirm); current.pendingConfirm = null; } else showGraph("search");
@@ -493,6 +518,7 @@ function wire() {
     const c = e.target.closest("button[data-confirm]"); if (c) { confirmMatch(c.dataset.confirm); return; }
     const u = e.target.closest("button[data-undo]"); if (u) { undoConfirm(); return; }
     const o = e.target.closest("button[data-open]"); if (o) { openReport(o.dataset.open, view === "graph" ? "graph" : "matches"); return; }
+    const vg = e.target.closest("[data-view-go]"); if (vg) { setView(vg.dataset.viewGo, true); window.scrollTo(0, 0); return; }
     const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); goto(g.dataset.go); }
   });
   $("demo-btn").addEventListener("click", () => { if (data.featured) openReport(data.featured.first_rid, "matches"); });
