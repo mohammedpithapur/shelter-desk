@@ -1,34 +1,35 @@
-// Graph view: draws how Relate found a person, from the real query results and scores.
-// Nothing here is invented: every node, edge, rank and score comes from the model that
-// app.js builds out of Relate query rows (candidates, CANDIDATE edges, COMPANION edges).
-// Rendering is plain SVG, re-drawn from state on each animation frame. No dependencies.
+// "How it was found": draws how Relate found a person, from real query results and scores.
+// Nothing here is invented: every node, link, rank and score comes from the model that app.js
+// builds out of Relate query rows (candidates, CANDIDATE edges, COMPANION edges).
+// Read left to right: the report, the four searches, the shelter records they found, the
+// relatives' best matches, the relatives. Amber "arrived with" links carry evidence across the family.
+// Plain SVG, re-drawn from state on each animation frame. No dependencies.
 
 const REDUCED = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const CH = [
-  { id: "meaning", label: "meaning", sub: "vector index" },
-  { id: "words", label: "words", sub: "full-text" },
-  { id: "spelling", label: "spelling", sub: "fuzzy name" },
-  { id: "place", label: "place", sub: "distance" },
+  { id: "meaning", label: "Meaning", sub: "vector index", icon: "M4 7h16M4 12h16M4 17h10" },
+  { id: "words", label: "Words", sub: "full-text", icon: "M7 7H4v6h4l-2 4M18 7h-3v6h4l-2 4" },
+  { id: "spelling", label: "Spelling", sub: "fuzzy name", icon: "M4 19l5-14 5 14M6 14h6M16 11h5M16 16h5" },
+  { id: "place", label: "Place", sub: "distance", icon: "M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z" },
 ];
-const X = { report: 10, channel: 172, cand: 296, rcand: 664, rel: 858 };
-const W = { report: 140, channel: 100, cand: 280, rcand: 176, rel: 136 };
-const H = { report: 64, channel: 34, cand: 46, rcand: 32, rel: 44 };
-const COL = { ink: "#1d2327", muted: "#5d6670", line: "#c9ced4", accent: "#0b6e4f", soft: "#e3f3ec", gold: "#d97706", pulse: "#f59e0b", key: "#7c3aed" };
+const CH_FOUND = { meaning: "meaning", words: "words", spelling: "spelling", place: "place" };
+const VW = 1400;
+const X = { report: 0, search: 250, rec: 520, best: 936, rel: 1250 };
+const W = { report: 184, search: 196, rec: 292, best: 262, rel: 150 };
+const H = { report: 150, search: 76, rec: 88, best: 74, rel: 64 };
+const Y0 = 44, REC_STEP = 104, BEST_GAP = 10, GROUP_GAP = 24;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+const clip = (t, n) => { t = String(t ?? ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const pts = (n) => Math.round(n * 100);
 
-export function createGraphView(svg, caption) {
-  const nodes = new Map();          // id -> node state
-  let edges = [];                   // edge state
-  let pulses = [];                  // moving dots along edges
-  let tweens = [];                  // { o, k, from, to, t0, dur }
-  let timers = [];
-  let raf = 0, height = 320, lastModel = null, steps = [];
+export function createGraphView(svg, caption, overlay) {
+  let nodes = new Map(), edges = [], pulses = [], tweens = [], timers = [];
+  let raf = 0, height = 600, lastModel = null, recBottom = 0;
 
   const now = () => performance.now();
   function tween(o, k, to, delay = 0, dur = 600) {
-    if (REDUCED) { o[k] = to; return; }
+    if (REDUCED) { o[k] = to; kick(); return; }
     tweens.push({ o, k, from: null, to, t0: now() + delay, dur });
     kick();
   }
@@ -37,12 +38,8 @@ export function createGraphView(svg, caption) {
     const id = setTimeout(() => { timers = timers.filter((x) => x !== id); fn(); }, ms);
     timers.push(id);
   }
-  function pulse(edge, reverse, delay = 0, color = COL.pulse) {
-    if (REDUCED) return;
-    pulses.push({ edge, reverse, t0: now() + delay, dur: 900, color });
-    kick();
-  }
-  function say(html) { caption.innerHTML = html; }
+  function pulse(edge, delay = 0) { if (!REDUCED) { pulses.push({ edge, t0: now() + delay, dur: 1000 }); kick(); } }
+  const say = (html) => { caption.innerHTML = html; };
   function kick() { if (!raf) raf = requestAnimationFrame(frame); }
   function frame() {
     raf = 0;
@@ -63,299 +60,271 @@ export function createGraphView(svg, caption) {
     if (raf) cancelAnimationFrame(raf); raf = 0;
   }
 
-  // ---------- geometry ----------
-  const right = (n) => [n.x + n.w, n.y + n.h / 2];
-  const left = (n) => [n.x, n.y + n.h / 2];
-  function bez(a, b, kind) {
-    if (kind === "relative") {
-      const [x1, y1] = [a.x + a.w / 2, a.y], [x2, y2] = [b.x + b.w / 2, b.y];
-      const top = Math.min(y1, y2) - 34;
-      return [x1, y1, x1, top, x2, top, x2, y2];
-    }
-    const [x1, y1] = right(a), [x2, y2] = left(b), m = (x2 - x1) / 2;
-    return [x1, y1, x1 + m, y1, x2 - m, y2, x2, y2];
+  // ---------- scene ----------
+  function node(id, props) {
+    let n = nodes.get(id);
+    if (!n) { n = { id, op: 0, bar: 0, ...props }; n.y = n.ty ?? 0; nodes.set(id, n); }
+    else Object.assign(n, props);
+    return n;
   }
-  const at = (c, t) => {
-    const u = 1 - t;
-    return [u * u * u * c[0] + 3 * u * u * t * c[2] + 3 * u * t * t * c[4] + t * t * t * c[6],
-            u * u * u * c[1] + 3 * u * u * t * c[3] + 3 * u * t * t * c[5] + t * t * t * c[7]];
-  };
+  // Which relatives' records to show: each relative's #1, any record that arrived with one of
+  // this person's records, and (after a confirm) the old #1. At most three per relative.
+  function bestFor(model, r, prev) {
+    const linked = new Set(model.companions.filter((c) => c[1] === r.rid).map((c) => c[2]));
+    const keep = r.cands.filter((c, i) => i === 0 || linked.has(c.sid) || (prev && prev[0] === c.sid));
+    return keep.slice(0, 3);
+  }
+  function layout(model, prevRanks) {
+    const n = model.cands.length;
+    recBottom = Y0 + Math.max(1, n) * REC_STEP - (REC_STEP - H.rec);
+    const centre = Y0 + (recBottom - Y0) / 2;
+    const want = new Set();
+    // report
+    const r = model.report;
+    want.add(node("report", { kind: "report", x: X.report, w: W.report, h: H.report, ty: centre - H.report / 2, ...r }).id);
+    // searches
+    CH.forEach((c, i) => {
+      const used = c.id !== "spelling" || r.named;
+      want.add(node("s:" + c.id, { kind: "search", ch: c, used, x: X.search, w: W.search, h: H.search,
+        ty: centre - (4 * H.search + 3 * 24) / 2 + i * (H.search + 24) }).id);
+    });
+    // records, in the given order (the caller sorts)
+    model.cands.forEach((c, i) => {
+      want.add(node("m:" + c.sid, { kind: "rec", c, x: X.rec, w: W.rec, h: H.rec, ty: Y0 + i * REC_STEP, top: i === 0 && !model.confirmedSid }).id);
+    });
+    // relatives
+    let y = Y0;
+    for (const rel of model.relatives) {
+      const prev = prevRanks && prevRanks[rel.rid];
+      const shown = bestFor(model, rel, prev);
+      const gy = y;
+      shown.forEach((c) => {
+        const rank = rel.cands.indexOf(c) + 1;
+        const was = prev ? prev.indexOf(c.sid) + 1 : 0;
+        want.add(node(`b:${rel.rid}:${c.sid}`, { kind: "best", c, rank, was: prevRanks ? was : null, rid: rel.rid, x: X.best, w: W.best, h: H.best, ty: y }).id);
+        y += H.best + BEST_GAP;
+      });
+      if (!shown.length) y += H.best + BEST_GAP;
+      want.add(node("rel:" + rel.rid, { kind: "rel", rel, x: X.rel, w: W.rel, h: H.rel, ty: gy + (H.best - H.rel) / 2, first: shown[0] ? `b:${rel.rid}:${shown[0].sid}` : null }).id);
+      y += GROUP_GAP - BEST_GAP;
+    }
+    height = Math.max(recBottom + 84, y + 10, Y0 + 4 * (H.search + 24) + 20);
+    // links
+    edges = [];
+    const old = new Map();
+    for (const c of CH) edges.push({ id: "rs:" + c.id, a: "report", b: "s:" + c.id, kind: "path" });
+    for (const c of model.cands) for (const ch of new Set(c.why.map((w) => w[0]))) edges.push({ id: `sm:${ch}:${c.sid}`, a: "s:" + ch, b: "m:" + c.sid, kind: "path" });
+    const linkSlots = new Map();
+    for (const [m, rid, sid] of model.companions) {
+      const b = `b:${rid}:${sid}`;
+      if (!nodes.has(b) || !want.has(b) || !want.has("m:" + m)) continue;
+      if (model.confirmedSid && m !== model.confirmedSid) continue;
+      const rc = model.relatives.find((x) => x.rid === rid).cands.find((x) => x.sid === sid);
+      const slot = linkSlots.get(m) ?? linkSlots.size; linkSlots.set(m, slot);
+      edges.push({ id: `cp:${m}:${b}`, a: "m:" + m, b, kind: "arrived", slot, dim: !model.confirmedSid && rc.base < model.minSupport });
+    }
+    for (const rel of model.relatives) {
+      const rn = nodes.get("rel:" + rel.rid);
+      if (rn.first) edges.push({ id: "br:" + rel.rid, a: rn.first, b: rn.id, kind: "path" });
+    }
+    for (const e of edges) { const o = old.get(e.id); e.p = o ? o.p : 0; }
+    for (const id of [...nodes.keys()]) if (!want.has(id)) nodes.delete(id);
+    svg.setAttribute("viewBox", `0 0 ${VW} ${height}`);
+    placeOverlay();
+  }
+  function placeOverlay() {
+    if (!overlay) return;
+    overlay.style.left = (X.rec / VW) * 100 + "%";
+    overlay.style.width = (W.rec / VW) * 100 + "%";
+    overlay.style.top = ((recBottom + 14) / height) * 100 + "%";
+  }
+
+  // ---------- geometry ----------
+  function route(e) {
+    const a = nodes.get(e.a), b = nodes.get(e.b);
+    if (!a || !b) return null;
+    const ay = a.y + a.h / 2, by = b.y + b.h / 2, ax = a.x + a.w, bx = b.x;
+    let mx;
+    if (e.kind === "arrived") mx = ax + 34 + e.slot * 20;
+    else if (a.kind === "search") mx = bx - 18;
+    else if (a.kind === "report") mx = ax + 30;
+    else mx = (ax + bx) / 2;
+    return [[ax, ay], [mx, ay], [mx, by], [bx, by]];
+  }
+  function along(p, t) {
+    const seg = []; let L = 0;
+    for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); seg.push(l); L += l; }
+    let d = t * L;
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) { const u = seg[i] ? d / seg[i] : 0; return [p[i][0] + (p[i + 1][0] - p[i][0]) * u, p[i][1] + (p[i + 1][1] - p[i][1]) * u]; }
+      d -= seg[i];
+    }
+    return p[p.length - 1];
+  }
 
   // ---------- drawing ----------
   function render(t) {
-    let s = `<defs><filter id="gv-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
-    // column titles
-    const titles = [[X.report, "Report"], [X.channel, "4 searches, 1 query"], [X.cand, "Shelter records (score)"], [X.rcand, "Relatives' best matches"], [X.rel, "Same family"]];
-    s += titles.map(([x, l]) => `<text x="${x}" y="14" class="gv-col">${l}</text>`).join("");
+    let s = `<defs>
+      <marker id="gv-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#a39a8a"/></marker>
+      <marker id="gv-am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#B86E00"/></marker></defs>`;
+    const titles = [[X.report, "1 · The report"], [X.search, "2 · Four searches"], [X.rec, "3 · Shelter records"], [X.best, "4 · Relatives’ best matches"], [X.rel, "5 · Relatives"]];
+    s += titles.map(([x, l]) => `<text x="${x}" y="16" class="gv-col">${l}</text>`).join("");
     for (const e of edges) {
-      const a = nodes.get(e.a), b = nodes.get(e.b);
-      if (!a || !b || e.p <= 0.001) continue;
-      const c = bez(a, b, e.kind);
-      const d = `M${c[0]},${c[1]} C${c[2]},${c[3]} ${c[4]},${c[5]} ${c[6]},${c[7]}`;
-      const op = Math.min(a.shown, b.shown) * (e.dim ? 0.35 : 1);
-      if (e.kind === "relative") continue;   // the family is shown by the right-hand column instead of long arcs
-      const cls = `gv-e gv-${e.kind}${e.hot ? " gv-hot" : ""}`;
-      s += `<path d="${d}" pathLength="1" class="${cls}" style="stroke-width:${e.width || 1.5};stroke-dasharray:1 1;stroke-dashoffset:${(1 - e.p).toFixed(3)};opacity:${op.toFixed(3)}"/>`;
-      if (e.label && e.hot && e.p > 0.95) {
-        const [mx, my] = at(c, e.labelAt || 0.5);
-        s += `<g style="opacity:${op}"><rect x="${mx - 34}" y="${my - 8}" width="68" height="15" rx="7" class="gv-chip"/><text x="${mx}" y="${my + 3}" class="gv-elabel" text-anchor="middle">${esc(e.label)}</text></g>`;
+      const a = nodes.get(e.a), b = nodes.get(e.b), p = route(e);
+      if (!p || e.p <= 0.001) continue;
+      const op = Math.min(a.op, b.op) * (e.dim ? 0.3 : 1);
+      if (op < 0.01) continue;
+      const d = "M" + p.map((q) => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" L");
+      const arrived = e.kind === "arrived";
+      s += `<path d="${d}" pathLength="1" class="gv-e ${arrived ? "gv-arrived" : "gv-path"}" ${e.p > 0.98 ? `marker-end="url(#${arrived ? "gv-am" : "gv-ar"})"` : ""} style="stroke-dasharray:1 1;stroke-dashoffset:${(1 - e.p).toFixed(3)};opacity:${op.toFixed(3)}"/>`;
+      if (arrived && !e.dim && e.p > 0.95) {
+        const lx = p[0][0] + 10, ly = p[0][1] - 8, down = Math.abs(p[2][1] - p[1][1]) > 30;
+        if (e.slot === 0 || !down) s += `<text x="${lx}" y="${ly}" class="gv-elabel" style="opacity:${op}">arrived with</text>`;
+        else s += `<text x="${p[1][0] + 8}" y="${(p[1][1] + p[2][1]) / 2}" class="gv-elabel" style="opacity:${op}">arrived with</text>`;
       }
     }
-    for (const p of pulses) {
-      if (t < p.t0) continue;
-      const a = nodes.get(p.edge.a), b = nodes.get(p.edge.b);
-      if (!a || !b) continue;
-      let u = ease(Math.min(1, (t - p.t0) / p.dur)); if (p.reverse) u = 1 - u;
-      const [x, y] = at(bez(a, b, p.edge.kind), u);
-      s += `<circle cx="${x}" cy="${y}" r="5.5" fill="${p.color}" filter="url(#gv-glow)"/>`;
+    for (const n of nodes.values()) if (n.op > 0.01) s += drawNode(n);
+    for (const q of pulses) {
+      if (t < q.t0) continue;
+      const p = route(q.edge); if (!p) continue;
+      const [x, y] = along(p, ease(Math.min(1, (t - q.t0) / q.dur)));
+      s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" class="gv-pulse"/>`;
     }
-    for (const n of nodes.values()) if (n.shown > 0.01) s += drawNode(n);
     svg.innerHTML = s;
   }
 
+  const bar = (x, y, w, v, cls = "") => `<rect x="${x}" y="${y}" width="${w}" height="7" rx="3.5" class="gv-bar-bg"/><rect x="${x}" y="${y}" width="${(w * Math.max(0, Math.min(1, v))).toFixed(1)}" height="7" rx="3.5" class="gv-bar ${cls}"/>`;
+  const icon = (d, x, y, s = 17) => `<g transform="translate(${x},${y}) scale(${s / 24})"><path d="${d}" class="gv-icon"/></g>`;
   function drawNode(n) {
-    const o = n.shown.toFixed(3), lit = n.lit || 0;
-    const g = (inner) => `<g class="gv-n gv-node-${n.kind}" style="opacity:${o}" transform="translate(${n.x.toFixed(1)},${n.y.toFixed(1)})">${inner}</g>`;
-    const ring = n.isTrue ? `<rect x="-4" y="-4" width="${n.w + 8}" height="${n.h + 8}" rx="11" class="gv-key"/>` : "";
-    if (n.kind === "channel") {
-      return g(`<rect width="${n.w}" height="${n.h}" rx="17" class="gv-chan" style="fill:${lit > 0.5 ? COL.soft : "#fff"};stroke:${lit > 0.5 ? COL.accent : COL.line}"/>
-        <text x="${n.w / 2}" y="14" text-anchor="middle" class="gv-t">${n.label}</text><text x="${n.w / 2}" y="27" text-anchor="middle" class="gv-s">${n.sub}</text>`);
+    const key = n.c?.isTrue || n.isTrue ? `<rect x="-5" y="-5" width="${n.w + 10}" height="${n.h + 10}" rx="10" class="gv-key"/>` : "";
+    const g = (cls, inner) => `<g class="gv-n ${cls}" style="opacity:${n.op.toFixed(3)}" transform="translate(${n.x.toFixed(1)},${n.y.toFixed(1)})">${key}${inner}</g>`;
+    if (n.kind === "report") return g("gv-report", `<rect width="${n.w}" height="${n.h}" rx="7" class="gv-box gv-strong"/>
+      <text x="14" y="38" class="gv-t1">${esc(clip(n.name, 17))}</text>
+      <text x="14" y="62" class="gv-t2">${esc(clip(n.sub, 24))}</text>
+      ${n.place ? `${icon("M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z", 13, 70, 15)}<text x="32" y="83" class="gv-t2 gv-red">${esc(clip(n.place, 17))}</text>` : ""}
+      <text x="14" y="${n.place ? 104 : 84}" class="gv-id">${esc(n.rid)}</text>`);
+    if (n.kind === "search") return g("gv-search" + (n.used ? "" : " gv-unused"), `<rect width="${n.w}" height="${n.h}" rx="7" class="gv-box"/>
+      ${icon(n.ch.icon, 13, 20)}<text x="38" y="35" class="gv-t3">${n.ch.label}</text>
+      <text x="14" y="58" class="gv-t2">${n.used ? n.ch.sub : "not used: no name given"}</text>`);
+    if (n.kind === "rec") {
+      const c = n.c, conf = c.confirmed;
+      const chs = [...new Set(c.why.map((w) => CH_FOUND[w[0]] || w[0]))];
+      const found = chs.length === 4 ? "all four searches" : chs.join(" · ");
+      return g(`gv-rec${n.top ? " gv-top" : ""}${conf ? " gv-confirmed" : ""}${n.glow ? " gv-glow" : ""}`, `<rect width="${n.w}" height="${n.h}" rx="7" class="gv-box"/>
+        <text x="16" y="30" class="gv-t3">${esc(clip(c.name, 22))} <tspan class="gv-id">${esc(c.sid)}</tspan></text>
+        <text x="${n.w - 14}" y="30" class="gv-score" text-anchor="end">${conf ? "✓" : pts(n.score ?? c.score)}</text>
+        ${bar(14, 44, n.w - 28, conf ? 1 : n.bar, conf ? "gv-bar-ok" : "")}
+        <text x="16" y="74" class="gv-t2">${conf ? "Confirmed by the desk" : esc(clip("found by " + (found || "the graph"), 38))}</text>`);
     }
-    if (n.kind === "report" || n.kind === "rel") {
-      return g(`${ring}<rect width="${n.w}" height="${n.h}" rx="8" class="gv-rep${n.kind === "report" ? " gv-main" : ""}"/>
-        <text x="10" y="17" class="gv-t">${esc(n.label)}</text><text x="10" y="32" class="gv-s">${esc(n.sub)}</text>${n.sub2 ? `<text x="10" y="47" class="gv-s">${esc(n.sub2)}</text>` : ""}`);
+    if (n.kind === "best") {
+      const c = n.c, outside = n.rank > 3, moved = n.was !== null && n.was !== n.rank;
+      const up = moved && (n.was === 0 || n.was > n.rank);
+      const sub = moved ? (up ? (n.was ? `▲ ${n.was - n.rank} from #${n.was}` : "▲ new in the list") : `▼ ${n.rank - n.was} from #${n.was}`) + ` · ${c.sid}` : `${c.meta} · ${c.sid}`;
+      return g(`gv-best${outside && !moved ? " gv-outside" : ""}${moved && up ? " gv-moved" : ""}${c.confirmed ? " gv-confirmed" : ""}`, `<rect width="${n.w}" height="${n.h}" rx="7" class="gv-box"/>
+        <text x="14" y="32"><tspan class="gv-rank">#${n.rank}</tspan><tspan class="gv-t3" dx="8">${esc(clip(c.name, 18))}</tspan></text>
+        <text x="14" y="57" class="gv-t2${moved && up ? " gv-amber" : ""}">${esc(clip(sub, 32))}</text>`);
     }
-    // candidate (main or relative's): score bar shows the live score (max 2.0 = confirmed)
-    const frac = Math.max(0, Math.min(1, (n.score || 0) / 2));
-    const conf = n.confirmed;
-    const glow = n.glow > 0.02 ? `<rect x="-3" y="-3" width="${n.w + 6}" height="${n.h + 6}" rx="10" fill="none" stroke="${COL.pulse}" stroke-width="3" style="opacity:${n.glow.toFixed(2)}"/>` : "";
-    const rank = n.rank ? `<text x="${n.w - 8}" y="14" text-anchor="end" class="gv-rank">#${n.rank}</text>` : "";
-    const move = n.move ? `<text x="${n.w - 8}" y="${n.h - 9}" text-anchor="end" class="gv-move ${n.move.startsWith("▲") ? "up" : "down"}">${esc(n.move)}</text>` : "";
-    const main = n.kind === "cand";
-    const sc = n.score > 0.005 || conf ? n.score.toFixed(2) : "–";
-    return g(`${ring}${glow}<rect width="${n.w}" height="${n.h}" rx="8" class="gv-cand${conf ? " gv-conf" : ""}"/>
-      <rect x="0" y="${n.h - 5}" width="${(n.w * frac).toFixed(1)}" height="5" rx="2" class="gv-bar${conf ? " gv-conf" : ""}"/>
-      <text x="9" y="15" class="gv-t">${esc(clip(n.label, main ? 34 : 21))}</text>
-      ${main ? `<text x="9" y="31" class="gv-s">${esc(n.sub || "")}</text><text x="${n.w - 8}" y="33" text-anchor="end" class="gv-score">${conf ? "✓ " : ""}${sc}</text>`
-             : `<text x="9" y="26" class="gv-s">${conf ? "confirmed" : "score"} ${sc}</text>`}
-      ${rank}${move}`);
-  }
-
-  // ---------- model -> scene ----------
-  function layout(model) {
-    const cands = [...model.cands];
-    const mainRows = Math.max(cands.length, 4);
-    const rels = model.relatives.slice(0, 4);
-    let relRows = 0; rels.forEach((r) => (relRows += Math.max(1, r.cands.length)));
-    const relH = relRows * 40 + Math.max(0, rels.length - 1) * 16;
-    const mainH = mainRows * 56;
-    height = Math.max(mainH, relH, 250) + 70;
-    svg.setAttribute("viewBox", `0 0 1000 ${height}`);
-    const top = 30, mid = top + (height - top - 30) / 2;
-    return { cands, rels, top, mid };
-  }
-
-  function ensure(id, init) {
-    let n = nodes.get(id);
-    if (!n) { n = { id, shown: 0, lit: 0, glow: 0, score: 0, ...init }; nodes.set(id, n); }
-    else Object.assign(n, init, { x: init.x ?? n.x });
-    return n;
-  }
-
-  // Place candidate nodes in score order (targets only; positions tween).
-  function placeMain(cands, top, key = "score") {
-    const order = [...cands].sort((a, b) => b[key] - a[key] || (a.sid < b.sid ? -1 : 1));
-    const gap = 56, h0 = top + 10 + Math.max(0, (Math.max(order.length, 4) - order.length) * gap) / 2;
-    order.forEach((c, i) => { const n = nodes.get("m:" + c.sid); n.rank = i + 1; n.ty = h0 + i * gap; });
-  }
-  function placeRel(rels, top) {
-    let y = top + 10;
-    const total = rels.reduce((a, r) => a + Math.max(1, r.cands.length) * 40, 0) + Math.max(0, rels.length - 1) * 16;
-    y += Math.max(0, (height - 60 - total) / 2 - 10);
-    for (const r of rels) {
-      const rows = Math.max(1, r.cands.length);
-      const rn = nodes.get("rel:" + r.rid);
-      rn.ty = y + (rows * 40 - H.rel) / 2 - 4;
-      r.cands.forEach((c, i) => { const n = nodes.get(`r:${r.rid}:${c.sid}`); n.ty = y + i * 40; n.rank = i + 1; });
-      y += rows * 40 + 16;
-    }
-  }
-  function moveToTargets(delay = 0, dur = 800) {
-    for (const n of nodes.values()) if (n.ty !== undefined && Math.abs(n.ty - n.y) > 0.5) tween(n, "y", n.ty, delay, dur);
-  }
-
-  function buildScene(model) {
-    stop(); nodes.clear(); edges = []; svg.innerHTML = "";
-    const { cands, rels, top, mid } = layout(model);
-    const rep = ensure("report", { kind: "report", x: X.report, w: W.report, h: H.report, y: mid - H.report / 2, label: model.report.label, sub: model.report.sub, sub2: model.report.sub2 });
-    const chans = CH.filter((c) => c.id !== "spelling" || model.report.named);
-    chans.forEach((c, i) => {
-      ensure("ch:" + c.id, { kind: "channel", x: X.channel, w: W.channel, h: H.channel, y: mid - (chans.length * 46) / 2 + i * 46 + 6, label: c.label, sub: c.sub });
-      edges.push({ id: "q:" + c.id, a: "report", b: "ch:" + c.id, kind: "query", p: 0 });
-    });
-    for (const c of cands) {
-      const n = ensure("m:" + c.sid, { kind: "cand", x: X.cand, w: W.cand, h: H.cand, label: c.label, sub: c.why.map(([ch, r]) => ch + " #" + r).join("  "), score: 0, confirmed: c.confirmed, isTrue: c.isTrue });
-      n.y = top + 10; n.data = c;
-      for (const [ch, r] of c.why) if (nodes.has("ch:" + ch)) edges.push({ id: `c:${ch}:${c.sid}`, a: "ch:" + ch, b: "m:" + c.sid, kind: "channel", p: 0, width: 0.6 + 3.2 * (10 / (9 + r)), rank: r, ch });
-    }
-    placeMain(cands, top, "base");
-    for (const n of nodes.values()) if (n.kind === "cand") n.y = n.ty;
-    for (const r of rels) {
-      ensure("rel:" + r.rid, { kind: "rel", x: X.rel, w: W.rel, h: H.rel, label: r.label, sub: r.sub, isTrue: false });
-      edges.push({ id: "R:" + r.rid, a: "report", b: "rel:" + r.rid, kind: "relative", p: 0 });
-      for (const c of r.cands) {
-        ensure(`r:${r.rid}:${c.sid}`, { kind: "rcand", x: X.rcand, w: W.rcand, h: H.rcand, label: c.label, score: c.score, confirmed: c.confirmed, isTrue: c.isTrue });
-        edges.push({ id: `rc:${r.rid}:${c.sid}`, a: `r:${r.rid}:${c.sid}`, b: "rel:" + r.rid, kind: "candidate", p: 0, dim: c.base < model.minSupport });
-      }
-    }
-    placeRel(rels, top);
-    for (const n of nodes.values()) if (n.kind === "rel" || n.kind === "rcand") n.y = n.ty;
-    addCompanionEdges(model);
-    rep.shown = 0;
-  }
-
-  function addCompanionEdges(model) {
-    edges = edges.filter((e) => e.kind !== "companion");
-    for (const [m, rid, r] of model.companions) {
-      const rc = model.relatives.find((x) => x.rid === rid)?.cands.find((c) => c.sid === r);
-      if (!rc || !nodes.has("m:" + m) || !nodes.has(`r:${rid}:${r}`)) continue;
-      const strong = rc.base >= model.minSupport;   // the propagate query uses the relative's base score
-      edges.push({ id: `cp:${m}:${rid}:${r}`, a: "m:" + m, b: `r:${rid}:${r}`, kind: "companion", p: 0, hot: strong, dim: !strong, label: "ARRIVED WITH", labelAt: 0.5, width: strong ? 2.6 : 1.2 });
-    }
+    if (n.kind === "rel") return g("gv-rel", `<rect width="${n.w}" height="${n.h}" rx="7" class="gv-box gv-strong"/>
+      <text x="13" y="27" class="gv-t3">${esc(clip(n.rel.first, 13))}</text><text x="13" y="49" class="gv-t2">${esc(n.rel.sub)}</text>`);
+    return "";
   }
 
   // ---------- stories ----------
+  function moveAll(delay = 0, dur = 700) { for (const n of nodes.values()) if (n.ty !== undefined && Math.abs(n.y - n.ty) > 0.5) tween(n, "y", n.ty, delay, dur); }
+
   function playSearch(model) {
-    lastModel = model;
-    buildScene(model);
-    const rep = nodes.get("report");
-    const chans = CH.filter((c) => nodes.has("ch:" + c.id));
-    const top = model.cands.slice().sort((a, b) => b.score - a.score)[0];
-    steps = [];
-    tween(rep, "shown", 1, 0, 400);
-    say(`<b>1 · One Relate query, four searches.</b> Meaning (vector index), words (full-text)${model.report.named ? ", spelling (fuzzy name)" : ""} and place (distance from the last-seen point), each filtered by sex and estimated age.`);
-    chans.forEach((c, i) => {
-      const n = nodes.get("ch:" + c.id), d = 350 + i * 320;
-      tween(n, "shown", 1, d, 300);
-      later(d, () => { n.lit = 1; });
-      const qe = edges.find((e) => e.id === "q:" + c.id); tween(qe, "p", 1, d - 150, 350);
-      for (const e of edges.filter((e) => e.kind === "channel" && e.ch === c.id)) {
-        tween(nodes.get(e.b), "shown", 1, d + 150, 400);
-        tween(e, "p", 1, d + 150, 700);
-      }
+    stop(); nodes = new Map(); lastModel = model;
+    // Show the records first in order of their base (search-only) score; the graph step reorders them.
+    const byBase = { ...model, cands: [...model.cands].sort((a, b) => b.base - a.base || (a.sid < b.sid ? -1 : 1)) };
+    layout(byBase);
+    for (const n of nodes.values()) { n.y = n.ty; n.op = 0; n.bar = 0; if (n.kind === "rec") n.score = n.c.base; }
+    const T = REDUCED ? () => 0 : (x) => x;
+    tween(nodes.get("report"), "op", 1, 0, 400);
+    say(`<b>1 · The report.</b> ${esc(model.report.name)}: ${esc(model.report.sub)}${model.report.place ? ", last seen near " + esc(model.report.place) : ""}.`);
+    later(T(500), () => {
+      CH.forEach((c, i) => tween(nodes.get("s:" + c.id), "op", 1, i * 110, 400));
+      edges.filter((e) => e.a === "report").forEach((e, i) => tween(e, "p", 1, i * 110, 500));
+      say(`<b>2 · Four searches, one Relate query.</b> Meaning (vector index), words (full-text)${model.report.named ? ", spelling (fuzzy name)" : ""} and place (distance from the last-seen point), each filtered by sex and estimated age.${model.report.named ? "" : " No name was given, so the spelling search is skipped."}`);
     });
-    const t2 = 350 + chans.length * 320 + 600;
-    later(t2, () => {
-      for (const c of model.cands) tween(nodes.get("m:" + c.sid), "score", c.base, 0, 700);
-      say(`<b>2 · Fused by rank.</b> Each record's ranks in the four searches become one base score (reciprocal rank fusion). Top: <b>${esc(top?.sid)}</b>, ${esc(nodes.get("m:" + top?.sid)?.sub || "")}.`);
+    later(T(1500), () => {
+      edges.filter((e) => e.id.startsWith("sm:")).forEach((e) => tween(e, "p", 1, 0, 700));
+      [...nodes.values()].filter((n) => n.kind === "rec").forEach((n, i) => { tween(n, "op", 1, 200 + i * 120, 400); tween(n, "bar", n.c.base / maxScore(model), 300 + i * 120, 700); });
+      const top = byBase.cands[0];
+      say(top ? `<b>3 · Shelter records.</b> Each record’s ranks in the searches are fused into one score (reciprocal rank fusion, 100 = the best fused rank). Top so far: <b>${esc(top.name)}</b> (${esc(top.sid)}), ${pts(top.base)}.` : `<b>3 · Shelter records.</b> No record fits this sex and age.`);
     });
     if (!model.relatives.length) {
-      later(t2 + 900, () => { placeMain(model.cands, 30, "score"); moveToTargets(0, 600); say(sayStage2NoFamily(model)); });
+      later(T(2900), () => say(`<b>Result.</b> ${model.cands.length ? `${esc(model.cands[0].name)} (${esc(model.cands[0].sid)}) ranks first.` : "No match yet."} A typed description has no family, so there is no graph step. Open a family report to see it.`));
       return;
     }
-    const t3 = t2 + 1500;
-    later(t3, () => {
-      say(`<b>3 · The graph.</b> Relatives from the same family report, and the shelter records they best match.`);
-      for (const n of nodes.values()) if (n.kind === "rel" || n.kind === "rcand") tween(n, "shown", 1, 0, 500);
-      for (const e of edges) if (e.kind === "relative" || e.kind === "candidate") tween(e, "p", 1, 200, 700);
+    later(T(2900), () => {
+      [...nodes.values()].filter((n) => n.kind === "best" || n.kind === "rel").forEach((n, i) => tween(n, "op", 1, i * 60, 400));
+      edges.filter((e) => e.id.startsWith("br:")).forEach((e) => tween(e, "p", 1, 300, 500));
+      say(`<b>4 · The family.</b> ${model.relatives.length} relative${model.relatives.length > 1 ? "s" : ""} from the same family report, and the shelter record each one best matches right now.`);
     });
-    const t4 = t3 + 1400;
-    later(t4, () => {
-      const hot = edges.filter((e) => e.kind === "companion");
-      hot.forEach((e, i) => { tween(e, "p", 1, i * 120, 600); if (e.hot) pulse(e, true, 600 + i * 120); });
+    later(T(4300), () => {
+      const arrived = edges.filter((e) => e.kind === "arrived");
+      arrived.forEach((e, i) => { tween(e, "p", 1, i * 150, 700); if (!e.dim) pulse(e, 700 + i * 150); });
       say(supportCaption(model));
     });
-    const t5 = t4 + 1700;
-    later(t5, () => {
-      for (const c of model.cands) {
-        const n = nodes.get("m:" + c.sid);
-        if (c.score - c.base > 1e-6) { tween(n, "score", c.score, 0, 700); n.glow = 1; tween(n, "glow", 0, 900, 900); }
+    later(T(5900), () => {
+      // Real scores after the graph step, and the real final order.
+      layout(model);
+      for (const n of nodes.values()) if (n.kind === "rec") {
+        tween(n, "score", n.c.score, 0, 700); tween(n, "bar", n.c.score / maxScore(model), 0, 700);
+        if (n.c.score - n.c.base > 1e-6) { n.glow = 1; later(1400, () => { n.glow = 0; kick(); }); }
       }
-      placeMain(model.cands, 30, "score"); moveToTargets(300, 800);
+      edges.forEach((e) => (e.p = 1));
+      moveAll(200, 800);
     });
   }
-
-  function sayStage2NoFamily(model) {
-    const t = [...model.cands].sort((a, b) => b.score - a.score)[0];
-    return `<b>Result.</b> ${esc(t.sid)} ranks first with score ${t.score.toFixed(2)}. A typed search has no family links, so there is no graph step. Open a family report to see it.`;
-  }
+  const maxScore = (m) => Math.max(1, ...m.cands.map((c) => (c.confirmed ? 0 : c.score)));
 
   function supportCaption(model) {
     const lines = [];
     for (const c of model.cands) {
       const sup = c.support.filter((x) => x.score >= model.minSupport);
       if (!sup.length) continue;
-      const parts = sup.map((x) => `${(model.w * x.score).toFixed(2)} via ${esc(x.via)} (best match for ${esc(x.relName)})`).join(" + ");
-      lines.push(`<b>${esc(c.sid)}</b>: ${c.base.toFixed(2)} + ${parts} = <b>${c.score.toFixed(2)}</b>`);
+      const parts = sup.map((x) => `${pts(model.w * x.score)} because it arrived with ${esc(x.via)}, ${esc(x.relName)}’s likely match`).join(" + ");
+      lines.push(`<b>${esc(c.name)} (${esc(c.sid)})</b>: ${pts(c.base)} + ${parts} = <b>${pts(c.score)}</b>`);
       if (lines.length === 2) break;
     }
-    const head = `<b>4 · Arrived together.</b> A record gets support when a relative's strong match (base score ≥ ${model.minSupport}) arrived at the shelter with it. Support = ${model.w} × that score.`;
-    return head + (lines.length ? "<br>" + lines.join("<br>") : "<br>No candidate here arrived with a relative's strong match, so the graph leaves the order alone.");
+    const head = `<b>5 · Arrived together.</b> People who reached a shelter together are linked. A record gains ${model.w} × a relative’s match score when that match is strong (${pts(model.minSupport)} or more) and arrived with it.`;
+    return head + (lines.length ? "<br>" + lines.join("<br>") : "<br>None of these records arrived with a relative’s strong match, so the order stays as the searches set it.");
   }
 
   function playConfirm(model, sid, prevRanks) {
-    // If the search story is still playing, jump it to its end state first.
-    if ((timers.length || tweens.length) && lastModel) showStatic(lastModel);
-    lastModel = model;
-    // Keep the scene; update it to the new real state.
-    const cn = nodes.get("m:" + sid);
-    if (!cn) return playSearch(model);
-    for (const n of nodes.values()) { n.move = null; }
-    cn.confirmed = true; tween(cn, "score", 2.0, 0, 600);
-    for (const n of nodes.values()) if (n.kind === "cand" && n !== cn) { tween(n, "shown", 0, 0, 500); tween(n, "score", 0, 0, 500); }
-    placeMainConfirmed(cn);
-    say(`<b>Confirmed ${esc(cn.label)}.</b> Its score becomes 2.0, the other candidates drop out, and the record is taken for everyone else. Confidence now flows along ARRIVED WITH links to the relatives.`);
-    // Rebuild the relatives' columns from the new rankings.
-    const old = new Map([...nodes].filter(([, n]) => n.kind === "rcand"));
-    edges = edges.filter((e) => e.kind !== "candidate" && e.kind !== "companion");
-    const { rels, top } = layout(model);
-    for (const r of rels) {
-      for (const c of r.cands) {
-        const id = `r:${r.rid}:${c.sid}`;
-        const existed = nodes.has(id);
-        const n = ensure(id, { kind: "rcand", x: X.rcand, w: W.rcand, h: H.rcand, label: c.label, confirmed: c.confirmed, isTrue: c.isTrue });
-        if (!existed) { n.shown = 0; n.score = c.prevScore ?? 0; n.fresh = true; }
-        n.target = c.score;
-        const was = (prevRanks[r.rid] || []).indexOf(c.sid);
-        n.newRank = r.cands.indexOf(c) + 1;
-        n.move = was < 0 ? "▲ new" : was + 1 > n.newRank ? `▲ was #${was + 1}` : was + 1 < n.newRank ? `▼ was #${was + 1}` : null;
-        old.delete(id);
-        edges.push({ id: `rc:${r.rid}:${c.sid}`, a: id, b: "rel:" + r.rid, kind: "candidate", p: 1, dim: c.base < model.minSupport });
-      }
+    if (!lastModel) return showStatic(model);
+    if (timers.length || tweens.length) showStatic(lastModel);
+    stop(); lastModel = model;
+    const keep = new Map([...nodes].map(([k, n]) => [k, { y: n.y, op: n.op }]));
+    layout(model, prevRanks);
+    for (const [k, n] of nodes) {
+      const was = keep.get(k);
+      if (was) { n.y = was.y; n.op = was.op; } else { n.y = n.ty; n.op = 0; }
+      if (n.kind === "rec") { n.score = n.c.score; n.bar = n.c.confirmed ? 1 : 0; if (!n.c.confirmed) tween(n, "op", 0.35, 0, 400); }
     }
-    for (const n of old.values()) { tween(n, "shown", 0, 0, 400); later(450, () => nodes.delete(n.id)); }
-    placeRel(rels, top);
-    for (const n of nodes.values()) if (n.fresh) { n.y = n.ty; n.fresh = false; }
-    addCompanionEdges(model);
-    const fromConfirmed = edges.filter((e) => e.kind === "companion" && e.a === "m:" + sid);
-    fromConfirmed.forEach((e, i) => { e.hot = true; e.dim = false; tween(e, "p", 1, 200 + i * 100, 500); pulse(e, false, 500 + i * 150, COL.accent); });
-    edges.filter((e) => e.kind === "companion" && e.a !== "m:" + sid).forEach((e) => (e.p = 0));
-    later(1300, () => {
-      for (const r of rels) for (const c of r.cands) {
-        const n = nodes.get(`r:${r.rid}:${c.sid}`);
-        tween(n, "shown", 1, 0, 400); tween(n, "score", c.score, 0, 800);
-        if (fromConfirmed.some((e) => e.b === n.id)) { n.glow = 1; tween(n, "glow", 0, 900, 1000); }
-        n.rank = n.newRank;
-      }
-      moveToTargets(200, 900);
-      const best = rels.map((r) => {
-        const truthy = r.cands.find((c) => c.isTrue) || r.cands[0];
-        const n = truthy && nodes.get(`r:${r.rid}:${truthy.sid}`);
-        return n && n.move ? `${esc(r.label.split(" · ")[1] || r.rid)}: ${esc(truthy.sid)} ${esc(n.move.replace("▲ ", "").replace("▼ ", ""))} → #${n.newRank}` : null;
+    const cn = model.cands.find((c) => c.sid === sid);
+    say(`<b>Confirmed ${esc(cn?.name)} (${esc(sid)}).</b> The record is taken: its score becomes the maximum and it leaves every other list. Evidence now travels along its “arrived with” links.`);
+    const hot = edges.filter((e) => e.kind === "arrived");
+    hot.forEach((e, i) => { e.p = 0; tween(e, "p", 1, 200 + i * 120, 600); pulse(e, 450 + i * 150); });
+    edges.filter((e) => e.kind !== "arrived").forEach((e) => (e.p = 1));
+    later(REDUCED ? 0 : 1500, () => {
+      for (const n of nodes.values()) if (n.kind !== "rec") tween(n, "op", 1, 0, 400);
+      moveAll(0, 900);
+      const lines = model.relatives.map((r) => {
+        const c = r.cands[0], was = (prevRanks[r.rid] || []).indexOf(c?.sid) + 1;
+        return c && was !== 1 ? `${esc(r.first)}: ${esc(c.name)} (${esc(c.sid)}) ${was ? `#${was} → #1` : "new → #1"}` : null;
       }).filter(Boolean);
-      say(`<b>Relatives re-ranked through the graph.</b> Records that arrived with ${esc(cn.label)} gain ${model.w} × 2.0 = ${(model.w * 2).toFixed(2)}.` + (best.length ? "<br>" + best.slice(0, 3).join("<br>") : ""));
+      say(`<b>The family re-ranked.</b> Records that arrived with ${esc(sid)} gain ${model.w} × its score.` + (lines.length ? "<br>" + lines.join("<br>") : "<br>No relative’s top match changed."));
     });
   }
 
-  function placeMainConfirmed(cn) {
-    const h0 = 40 + (Math.max(4, 1) - 1) * 28;
-    cn.rank = 1; tween(cn, "y", h0, 100, 700);
+  function showStatic(model) {
+    stop(); lastModel = model; layout(model);
+    for (const n of nodes.values()) { n.y = n.ty; n.op = n.kind === "rec" && model.confirmedSid && !n.c.confirmed ? 0.35 : 1; if (n.kind === "rec") { n.score = n.c.score; n.bar = n.c.confirmed ? 1 : n.c.score / maxScore(model); } }
+    edges.forEach((e) => (e.p = 1));
+    render(now());
   }
 
-  function showStatic(model) { lastModel = model; buildScene(model); edges.forEach((e) => { if (e.kind === "companion") e.p = 1; }); for (const n of nodes.values()) { n.shown = 1; n.lit = 1; } for (const e of edges) e.p = 1; for (const c of model.cands) nodes.get("m:" + c.sid).score = c.score; placeMain(model.cands, 30, "score"); for (const n of nodes.values()) if (n.ty !== undefined) n.y = n.ty; render(now()); }
-
-  return {
-    playSearch, playConfirm, showStatic,
-    replay() { if (lastModel) playSearch(lastModel); },
-  };
+  return { playSearch, playConfirm, showStatic, replay() { if (lastModel) (lastModel.confirmedSid ? showStatic : playSearch)(lastModel); } };
 }

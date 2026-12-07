@@ -8,11 +8,11 @@ Shelter Desk matches the lists on a laptop with no network and no API key. One C
 
 > Demo data only. Every person, family, shelter and place here is synthetic. Shelter Desk is not affiliated with or endorsed by any aid organisation.
 
-![The redesigned app: Hanna's family report, matches with reasons, and the family re-ranked](submission/screenshots/ui/5-confirmed-matches.png)
+![Hanna's family report after the desk confirms her record: the stamp, and her baby sister's list changed from #6 to #1](submission/screenshots/ui/6-confirmed.png)
 
-![Graph view: confirming Hanna, 6, sends confidence along an arrived-together link and her unnamed baby sister's true record moves from #6 to #1](submission/screenshots/graph/h-confirm-final.png)
+![How it was found: the report, four searches, the shelter records, the relatives' best matches, and the "arrived with" links that move them](submission/screenshots/ui/5-how-found-confirmed.png)
 
-*The graph view draws the live query results: the four searches, the fused scores, the relatives' best matches and the arrived-together links that move them.*
+*"How it was found" draws the live query results: the four searches, the fused scores, the relatives' best matches and the arrived-with links that carry evidence across the family.*
 
 ## Run it
 
@@ -31,11 +31,12 @@ python3 -m http.server 8000        # or: make demo
 Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. After the page loads you can switch off the network and it keeps working.
 
 Try it:
-1. Press **Try the demo family** on the welcome screen. It opens Hanna, 6, on the **How Relate found them** tab and plays the search: four searches in one query, the fused scores, then her relatives and the records that arrived together with hers.
-2. Her baby sister Ahhnita (R664) is registered at a shelter with no name; her true record starts outside the top 5.
-3. Press **Confirm #1: Hannah Kim**. Confidence flows along the ARRIVED WITH link and the baby's true record jumps to #1 (▲ was #6). The **Matches** tab shows the same change in the Family column, with plain-language reasons on every card.
-4. **Describe someone** (left): type anything or pick an example ("Elderly man, walking stick") and press **Find matches**. **Show the Cypher query that ran** is under the graph.
-5. **Demo tools → Show the answer key** marks the synthetic ground truth.
+1. Press **Try the demo family** on the welcome screen. It opens Hanna Kim, 6: the five best shelter records with plain reasons ("similar description", "near last-seen place · 2.4 km", "arrived with Sofia Kim's likely match · +25"), and her family on the right.
+2. Open **How it was found** to watch the search play: the report, four searches in one Relate query, the fused scores, the relatives' best matches, then the amber **arrived with** links.
+3. Her baby sister Ahhnita (R664) is registered at a shelter with no name; her true record starts at #6. Press **This is Hanna** (or **Confirm** under the records). The stamp lands, the evidence travels along the arrived-with link, and Ahhnita's list changes: **#6 → #1**. **Undo** puts everything back.
+4. **Search** (top bar): open any family report, or describe someone (name, sex and age are optional), set the last-seen place on the map or from a landmark, and press **Find shelter records**. **Show the Cypher query that ran** is under the graph.
+5. **Demo tools** (footer) → **Show the answer key** marks the synthetic ground truth.
+6. On a phone the same screens fit one column, with a **Family** tab and a sheet that says whose list changed.
 
 **Benchmark and tests (Python 3.10+):**
 
@@ -168,7 +169,7 @@ The test data is **5 independent seeds × 1,500 households** (about 22,500 famil
 
 - `tests/test_core.py` (pytest): embedder, generator determinism and realism, sex/age filtering, true match in top 3, confirm takes the record and re-ranks, and a **break-it test**: with the graph step switched off (w = 0) ranking quality must drop. Deliberately breaking the `COMPANION` pattern in `propagate.cypher` makes this test fail (checked).
 - `tests/smoke_app.mjs`: a fresh headless Chrome loads the app, then switches the network off, opens the featured family (R663), checks the graph view draws every candidate and reaches the arrived-together step, confirms the true match, checks the relative's true record moves to #1 (in the list and in the graph), runs a typed search, and fails on any console error.
-- `tools/graph_shots.mjs`: screenshots of each graph-view step (used for `submission/screenshots/graph/`).
+- `tools/ui_shots.mjs`: screenshots of every screen, desktop and phone (used for `submission/screenshots/ui/`).
 - `tests/embedder_parity.mjs`: JavaScript and Python embeddings agree.
 
 ## Limits (honest)
