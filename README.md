@@ -191,6 +191,7 @@ All people are invented by the generator; names come from a mixed list of common
 - Relate (`relate-db`, `@relate/relate-wasm`) — Apache-2.0, by Neo4j. Vendored unmodified. The Relate CLI (optional, for MCP) is installed separately and not included.
 - WordLlama embedding table — MIT, © 2024 Lee Miller; extracted from the `wordllama` wheel by `tools/build_embedder_assets.py`.
 - RapidFuzz — MIT (baseline only).
+- Demo video: recorded automatically with Playwright driving this app; the voiceover is synthetic, made with Kokoro-82M text-to-speech (Apache-2.0).
 
 ## Layout
 
