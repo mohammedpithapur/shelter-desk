@@ -1,7 +1,7 @@
 // Shelter Desk browser app. Everything runs in this tab: Relate (WebAssembly), the text embedder,
 // and the same Cypher files the Python benchmark uses (queries/*.cypher).
 import init, { RelateDb } from "./vendor/relate-wasm/relate.js";
-import { createEmbedder } from "./embedder.js";
+import { createEmbedder, DIM } from "./embedder.js";
 import { createGraphView } from "./graphview.js";
 
 // Where the shared files (queries/, shelterdesk/assets/, data/) live, relative to this script.
@@ -43,39 +43,95 @@ const ICON = {
 };
 const icon = (k, size = 16, sw = 2) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/>${k === "pin" ? '<circle cx="12" cy="9.5" r="2.5"/>' : ""}</svg>`;
 
+let ready = false, pending = null, embReady = null;
+const loadEmbedder = () => createEmbedder(async (n, kind) => {
+  const r = await fetch(new URL("shelterdesk/assets/" + n, ROOT));
+  return kind === "bin" ? r.arrayBuffer() : r.text();
+});
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+// Clicks before the graph is built are remembered and run as soon as it is ready,
+// so the page is usable from the first paint instead of after loading.
+function earlyClicks() {
+  const btn = $("demo-btn");
+  btn.disabled = false;
+  btn.addEventListener("click", (e) => {
+    if (ready) return;
+    e.stopImmediatePropagation(); pending = "demo";
+    btn.classList.add("loading"); btn.setAttribute("aria-busy", "true");
+    btn.firstChild.textContent = "Opening the demo… ";
+  });
+  $("free-form").addEventListener("submit", (e) => {
+    if (ready) return;
+    e.preventDefault(); e.stopImmediatePropagation(); pending = "free";
+    $("status-text").textContent = "Searching as soon as Relate is ready…";
+  });
+}
+
+// The text embedder is only needed for typed searches; it loads after the graph is ready.
+// Once it is in, everything works with the network off ("Runs offline").
+function loadText() {
+  embReady ??= (emb ? Promise.resolve(emb) : loadEmbedder()).then((e) => {
+    emb = e;
+    $("status-text").innerHTML = `<span class="wide-only">Runs offline in this browser</span><span class="phone-only">Offline</span>`;
+    $("status").dataset.offline = "1";
+    return e;
+  }).catch((err) => {
+    embReady = null;
+    $("status-text").textContent = "Ready · typed search needs the network once more";
+    throw err;
+  });
+  return embReady;
+}
+
 async function boot() {
   const t0 = performance.now();
   const status = (t) => { $("status-text").textContent = t; };
+  earlyClicks();
   status("Starting Relate…");
-  await init(new URL("./vendor/relate-wasm/relate_bg.wasm", import.meta.url));
+  // Start every download at once. The 9 MB text embedder is not on this path: the demo records'
+  // vectors are precomputed (data/demo_vectors.bin, tools/build_vectors.mjs), and the embedder
+  // loads in the background for typed searches.
+  const get = (p) => fetch(new URL(p, ROOT));
+  const names = ["schema", "candidates_named", "candidates_noname", "propagate", "confirm", "taken", "relatives", "explain", "place_lookup"];
+  const pWasm = init({ module_or_path: new URL("./vendor/relate-wasm/relate_bg.wasm", import.meta.url) });
+  const pQ = Promise.all(names.map(async (n) => [n, await (await get(`queries/${n}.cypher`)).text()]));
+  const pData = get("data/demo.json").then((r) => r.json());
+  const pVec = get("data/demo_vectors.bin").then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+  await pWasm;
   db = new RelateDb();
-  status("Loading the text embedder…");
-  emb = await createEmbedder(async (n, kind) => {
-    const r = await fetch(new URL("shelterdesk/assets/" + n, ROOT));
-    return kind === "bin" ? r.arrayBuffer() : r.text();
-  });
-  for (const n of ["schema", "candidates_named", "candidates_noname", "propagate", "confirm", "taken", "relatives", "explain", "place_lookup"]) {
-    Q[n] = await (await fetch(new URL(`queries/${n}.cypher`, ROOT))).text();
-  }
+  Q = Object.fromEntries(await pQ);
   status("Loading invented registers…");
-  data = await (await fetch(new URL("data/demo.json", ROOT))).json();
+  data = await pData;
+  const vbuf = await pVec, nsh = data.shelter.length, nrec = nsh + data.reports.length;
+  const vec = vbuf && vbuf.byteLength === nrec * DIM * 4 ? new Float32Array(vbuf) : null;
+  if (!vec) emb = await loadEmbedder();   // no precomputed vectors: embed here (slower start, same results)
+  const vecAt = (i, text) => (vec ? Array.from(vec.subarray(i * DIM, (i + 1) * DIM)) : emb.embed(text));
   extent = data.extent_m;
   data.site_names.forEach((n, i) => (sitesName[i] = n));
+  status("Building the graph…");
+  await nextFrame();
   for (const s of Q.schema.split(";")) if (s.trim()) run(s);
   run("CREATE FULLTEXT INDEX place_name IF NOT EXISTS FOR (p:Place) ON EACH [p.name]");
   run("UNWIND $rows AS r CREATE (:Place {name: r.name, loc: point({x: r.x, y: r.y})})", { rows: data.landmarks });
-  const sh = data.shelter.map((s) => ({ ...s, name: s.name || "", last: s.last || "", emb: emb.embed(s.description) }));
+  const sh = data.shelter.map((s, i) => ({ ...s, name: s.name || "", last: s.last || "", emb: vecAt(i, s.description) }));
   sh.forEach((s) => shelterById.set(s.sid, s));
-  for (let i = 0; i < sh.length; i += 500) run(`UNWIND $rows AS r CREATE (:Shelter {sid: r.sid, name: r.name, last: r.last, description: r.description,
+  for (let i = 0; i < sh.length; i += 500) {
+    run(`UNWIND $rows AS r CREATE (:Shelter {sid: r.sid, name: r.name, last: r.last, description: r.description,
       loc: point({x: r.x, y: r.y}), site: r.site, sex: r.sex, age: r.age, embedding: vector(r.emb, 256, FLOAT32)})`, { rows: sh.slice(i, i + 500) });
-  const rp = data.reports.map((r) => ({ ...r, name: r.name || "", last: r.last || "", emb: emb.embed(r.description) }));
+    await nextFrame();
+  }
+  const rp = data.reports.map((r, i) => ({ ...r, name: r.name || "", last: r.last || "", emb: vecAt(nsh + i, r.description) }));
   rp.forEach((r) => reportsById.set(r.rid, r));
-  for (let i = 0; i < rp.length; i += 500) run(`UNWIND $rows AS r CREATE (:Report {rid: r.rid, name: r.name, last: r.last, description: r.description,
+  for (let i = 0; i < rp.length; i += 500) {
+    run(`UNWIND $rows AS r CREATE (:Report {rid: r.rid, name: r.name, last: r.last, description: r.description,
       loc: point({x: r.x, y: r.y}), sex: r.sex, age: r.age, embedding: vector(r.emb, 256, FLOAT32)})`, { rows: rp.slice(i, i + 500) });
+    await nextFrame();
+  }
   run("UNWIND $e AS e MATCH (a:Shelter {sid: e[0]}), (b:Shelter {sid: e[1]}) CREATE (a)-[:COMPANION]->(b)", { e: data.companions_shelter });
   run("UNWIND $e AS e MATCH (a:Report {rid: e[0]}), (b:Report {rid: e[1]}) CREATE (a)-[:RELATIVE]->(b)", { e: data.relatives_reports });
   const ms = Math.round(performance.now() - t0);
-  $("status-text").innerHTML = `<span class="wide-only">Runs offline in this browser</span><span class="phone-only">Offline</span>`;
+  status("Ready · loading text search…");
   $("status").dataset.ready = "1";
   $("status").title = `Relate in WebAssembly · ${rp.length} family reports, ${sh.length} shelter records · loaded in ${(ms / 1000).toFixed(1)} s · nothing leaves this computer`;
   renderWelcome();
@@ -83,7 +139,13 @@ async function boot() {
   renderLandmarks();
   drawMap();
   wire();
-  $("demo-btn").disabled = false;
+  ready = true;
+  loadText();
+  const btn = $("demo-btn");
+  if (btn.classList.contains("loading")) { btn.classList.remove("loading"); btn.removeAttribute("aria-busy"); btn.firstChild.textContent = "Try the demo family "; }
+  if (pending === "demo") btn.click();
+  else if (pending === "free") $("free-form").requestSubmit();
+  pending = null;
 }
 
 // ---------- matching (same queries as the Python benchmark) ----------
@@ -378,10 +440,14 @@ function afterOpen(res, v) {
   announce(`Showing ${shownList().length} matches for ${personTitle()}.`);
 }
 
-function freeSearch(ev) {
+async function freeSearch(ev) {
   ev.preventDefault();
+  if (!emb) {
+    $("status-text").textContent = "Loading text search…";
+    try { await loadText(); } catch { $("desc-error").hidden = false; $("desc-error").textContent = "Typed search needs one more download (the 9 MB text model). Reconnect and try again; family reports work now."; return; }
+  }
   const text = $("desc").value.trim();
-  if (!text) { $("desc").focus(); $("desc-error").hidden = false; return; }
+  if (!text) { $("desc").focus(); $("desc-error").textContent = "Type a description first: what they wore, their age, where they were last seen."; $("desc-error").hidden = false; return; }
   $("desc-error").hidden = true;
   let x, y, label;
   const place = run(Q.place_lookup, { q: descQuery(text) })[0];

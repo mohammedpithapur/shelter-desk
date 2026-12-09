@@ -54,6 +54,7 @@ main { flex: 1; outline: none; }
 .btn.ghost { border: 1.5px solid #9b9384; color: var(--ink); background: var(--card); font-weight: 500; }
 .btn.ghost:hover { background: var(--chip); }
 .btn:disabled { opacity: .55; cursor: progress; }
+.btn.loading { opacity: .8; cursor: progress; }
 .link { background: none; border: 0; padding: 0; color: var(--act); font-weight: 600; text-decoration: underline; }
 .link-plain { background: none; border: 0; padding: 0; font-weight: 700; color: inherit; text-align: left; }
 .link-plain:hover { text-decoration: underline; color: var(--act); }

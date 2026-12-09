@@ -18,6 +18,7 @@ p.on("pageerror", (e) => errors.push(e.message));
 let ok = true; const check = (c, msg) => { console.log((c ? "PASS " : "FAIL ") + msg); ok &&= c; };
 await p.goto("http://localhost:8788/app/");
 await p.waitForFunction(() => document.getElementById("status").dataset.ready, { timeout: 240000 });
+await p.waitForFunction(() => document.getElementById("status").dataset.offline || document.getElementById("status").dataset.ready === "error", { timeout: 240000 });
 const st = await p.$eval("#status", (e) => e.dataset.ready + " " + e.title); console.log(st);
 check(st.startsWith("1 "), "app boots");
 await p.setOfflineMode(true);  // everything after boot must work with no network

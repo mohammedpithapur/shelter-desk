@@ -8,6 +8,7 @@ shutil.copytree(os.path.join(root, "app"), dist)
 for d in ("queries", os.path.join("shelterdesk", "assets")):
     shutil.copytree(os.path.join(root, d), os.path.join(dist, d))
 os.makedirs(os.path.join(dist, "data")); shutil.copy(os.path.join(root, "data", "demo.json"), os.path.join(dist, "data"))
+shutil.copy(os.path.join(root, "data", "demo_vectors.bin"), os.path.join(dist, "data"))
 idx = os.path.join(dist, "index.html")
 html = open(idx).read().replace("<head>", '<head>\n  <meta name="data-root" content="./">', 1)
 open(idx, "w").write(html)
