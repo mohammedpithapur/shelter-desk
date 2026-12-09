@@ -28,7 +28,7 @@ python3 -m http.server 8000        # or: make demo
 # open http://localhost:8000/app/
 ```
 
-Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. After the page loads you can switch off the network and it keeps working.
+Everything runs in the tab: Relate compiled to WebAssembly, the text embedder, and the same `.cypher` files the benchmark uses. When the status says **Runs offline in this browser** you can switch off the network and it keeps working. To start fast, the demo records' description vectors are precomputed (`data/demo_vectors.bin`, 1.7 MB, `make vectors`; identical to what the browser embedder computes), every file downloads in parallel, and the 9 MB text embedder loads in the background for typed searches. A click on **Try the demo family** during loading is remembered and opens as soon as the graph is built.
 
 Try it:
 1. Press **Try the demo family** on the welcome screen. It opens Hanna Kim, 6: the five best shelter records with plain reasons ("similar description", "near last-seen place · 2.4 km", "arrived with Sofia Kim's likely match · +25"), and her family on the right.
@@ -191,6 +191,7 @@ All people are invented by the generator; names come from a mixed list of common
 - Relate (`relate-db`, `@relate/relate-wasm`) — Apache-2.0, by Neo4j. Vendored unmodified. The Relate CLI (optional, for MCP) is installed separately and not included.
 - WordLlama embedding table — MIT, © 2024 Lee Miller; extracted from the `wordllama` wheel by `tools/build_embedder_assets.py`.
 - RapidFuzz — MIT (baseline only).
+- Demo video: recorded automatically with Playwright driving this app; the voiceover is synthetic, made with Kokoro-82M text-to-speech (Apache-2.0).
 
 ## Layout
 

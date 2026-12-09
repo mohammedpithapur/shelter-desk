@@ -3,7 +3,7 @@ PY ?= python3
 VENV = .venv
 VPY = $(VENV)/bin/python
 
-.PHONY: demo setup test test-app bench bench-quick reviews data store mcp-check
+.PHONY: vectors demo setup test test-app bench bench-quick reviews data store mcp-check
 
 demo:            ## Open the browser app (no install needed): http://localhost:8000/app/
 	@echo "Open http://localhost:8000/app/  (Ctrl+C to stop)"
@@ -29,9 +29,13 @@ reviews: setup   ## How many reviews a desk worker needs, with and without the g
 
 data: setup      ## Rebuild data/demo.json
 	$(VPY) -I tools/make_demo.py
+	node tools/build_vectors.mjs
 
 store: setup     ## Write the matched demo graph to one Relate file, data/shelterdesk.rl
 	$(VPY) -I tools/build_store.py
 
 mcp-check:       ## Query data/shelterdesk.rl over MCP, read-only (needs the Relate CLI on PATH)
 	RELATE_TELEMETRY=0 $(PY) -I tools/mcp_check.py $(RELATE)
+
+vectors:         ## Precompute demo description vectors (data/demo_vectors.bin) after changing data/demo.json
+	node tools/build_vectors.mjs
